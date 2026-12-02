@@ -64,6 +64,43 @@ object SerialParser {
         return if (best.value >= 3) best.key else null
     }
 
+    /** 같은 사진에서 대부분(70% 이상)이 같은 두 글자로 끝나면 그 두 글자 (경고·제안용, 규칙 아님) */
+    fun commonEnding(codes: List<String>): String? {
+        val cs = codes.filter { it.length >= MIN }
+        if (cs.size < 5) return null
+        val best = cs.groupingBy { it.takeLast(2) }.eachCount().maxByOrNull { it.value } ?: return null
+        return if (best.value >= cs.size * 0.7) best.key else null
+    }
+
+    /** 다른 칸과 비교해 빠진 끝 글자를 채운 제안 (…D5 → …D5AF, …8A → …8AF). 자동 적용하지 않는다. */
+    fun suggest(code: String, commonLen: Int?, ending: String?): String? {
+        if (code.isEmpty() || commonLen == null || ending == null || code.length >= commonLen || code.endsWith(ending)) return null
+        for (piece in listOf(ending, ending.drop(1))) {
+            val cand = code + piece
+            if (cand.length == commonLen && cand.endsWith(ending)) return cand
+        }
+        return null
+    }
+
+    /**
+     * 보정 사진(primary)으로 읽은 칸 목록에 원본 사진(secondary) 결과를 보탠다.
+     * primary 에서 못 읽은 칸을 secondary 가 읽었으면 그 값으로, primary 에 없는 자리는 추가 (둘 다 확인 필요).
+     */
+    fun combine(primary: List<Slot>, secondary: List<Slot>): List<Slot> {
+        val ref = primary.firstOrNull { it.w > 0f } ?: secondary.firstOrNull { it.w > 0f } ?: return primary
+        val near = { a: Slot, b: Slot -> abs(a.cx - b.cx) < ref.w * 0.5f && abs(a.cy - b.cy) < ref.h * 1.5f }
+        val common = commonLength((primary + secondary).map { it.code })
+        val full = { s: Slot -> s.code.isNotEmpty() && (common == null || s.code.length == common) && (s.status == "ok" || s.status == "check") }
+        val out = primary.map { it.copy() }.toMutableList()
+        for (b in secondary) {
+            val a = out.find { near(it, b) }
+            if (a == null) out += b.copy(status = if (full(b)) "check" else b.status)
+            else if ((a.status == "bad" || a.status == "gap") && full(b)) { a.code = b.code; a.status = "check" }
+            else if (a.status == "ok" && b.status == "ok" && a.code != b.code) a.status = "check"
+        }
+        return sortByPosition(out, { it.cx }, { it.cy }, { it.w })
+    }
+
     private fun median(xs: List<Float>): Float = if (xs.isEmpty()) 0f else xs.sorted()[xs.size / 2]
 
     /** 사진 배치대로(왼쪽 열부터, 위에서 아래로) 정렬 */
@@ -131,8 +168,8 @@ object SerialParser {
         for (k in clusters) {
             val vs = k.o.filter { full(it.c) }.groupingBy { it.c }.eachCount().entries.sortedByDescending { it.value }
             if (vs.isNotEmpty()) {
-                // 모든 배율에서 똑같이 읽혀야 확정 (두 번만 같으면 같은 실수를 반복했을 수 있음)
-                val sure = vs.size == 1 && vs[0].value >= passes.size && k.o.size == vs[0].value
+                // 읽은 결과가 전부 같아야 확정 (한 번이라도 다르게 읽혔으면 확인 필요)
+                val sure = vs.size == 1 && vs[0].value >= minOf(3, passes.size) && k.o.size == vs[0].value
                 slots += Slot(vs[0].key, if (sure) "ok" else "check", k.cx, k.cy, W, H)
             } else {
                 partial += Partial(k.o.maxByOrNull { it.c.length }!!.c, k.cx, k.cy)
@@ -179,13 +216,18 @@ object SerialParser {
         for (s in out) {
             if (s.code.isNotEmpty() && !seen.add(s.code) && s.status == "ok") s.status = "check"
         }
+        // 같은 사진 다른 칸들과 끝 글자가 다르면 (매번 같은 실수를 했을 수 있음) 확인 필요로
+        commonEnding(out.map { it.code })?.let { end ->
+            for (s in out) if (s.status == "ok" && !s.code.endsWith(end)) s.status = "check"
+        }
         return out
     }
 
     /** 등록 전에 봐야 할 점. 비어 있으면 정상. commonLen: 같은 목록에서 가장 많은 자릿수 (다르면 경고만) */
-    fun issues(code: String, commonLen: Int?, duplicate: Boolean = false): List<String> {
+    fun issues(code: String, commonLen: Int?, duplicate: Boolean = false, ending: String? = null): List<String> {
         val out = mutableListOf<String>()
         if (commonLen != null && code.length != commonLen) out += "${code.length}자리 — 다른 칸은 ${commonLen}자리예요"
+        else if (ending != null && !code.endsWith(ending)) out += "끝 글자가 다른 칸(…$ending)과 달라요"
         val bad = code.filter { it in CONFUSING }.toSet()
         if (bad.isNotEmpty()) out += "헷갈리는 글자 ${bad.joinToString(" ")} — 사진과 비교해 주세요"
         if (duplicate) out += "중복"

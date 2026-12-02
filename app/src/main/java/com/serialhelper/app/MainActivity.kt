@@ -230,6 +230,50 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * 반사광·그림자 펴기: 흑백 → 크게 흐린 배경으로 나눠 밝기 차이 제거 → 위아래 1% 잘라 대비 늘리기.
+     * 메모리를 아끼려고 긴 변 3000px 이하로 만든다.
+     */
+    private fun enhance(src: Bitmap): Bitmap {
+        val s = minOf(1f, 3000f / maxOf(src.width, src.height))
+        val w = (src.width * s).roundToInt()
+        val h = (src.height * s).roundToInt()
+        val base = if (s < 1f) Bitmap.createScaledBitmap(src, w, h, true) else src
+        val px = IntArray(w * h)
+        base.getPixels(px, 0, w, 0, 0, w, h)
+        if (base !== src) base.recycle()
+        val gray = IntArray(w * h) { i ->
+            val c = px[i]
+            ((c shr 16 and 0xff) * 299 + (c shr 8 and 0xff) * 587 + (c and 0xff) * 114) / 1000
+        }
+        // 배경: 아주 작게 줄였다가 부드럽게 키우면 큰 흐림과 비슷하다
+        val grayBm = Bitmap.createBitmap(IntArray(w * h) { 0xff shl 24 or (gray[it] * 0x010101) }, w, h, Bitmap.Config.ARGB_8888)
+        val tiny = Bitmap.createScaledBitmap(grayBm, maxOf(1, w / 40), maxOf(1, h / 40), true)
+        grayBm.recycle()
+        val bgBm = Bitmap.createScaledBitmap(tiny, w, h, true)
+        tiny.recycle()
+        bgBm.getPixels(px, 0, w, 0, 0, w, h)
+        bgBm.recycle()
+        val hist = IntArray(256)
+        for (i in gray.indices) {
+            val b = maxOf(px[i] and 0xff, 1)
+            val v = minOf(255, gray[i] * 235 / b)
+            gray[i] = v
+            hist[v]++
+        }
+        val cut = w * h / 100
+        var lo = 0; var acc = 0
+        while (lo < 255 && acc + hist[lo] < cut) { acc += hist[lo]; lo++ }
+        var hi = 255; acc = 0
+        while (hi > 0 && acc + hist[hi] < cut) { acc += hist[hi]; hi-- }
+        val range = maxOf(1, hi - lo)
+        for (i in gray.indices) {
+            val v = ((gray[i] - lo) * 255 / range).coerceIn(0, 255)
+            px[i] = 0xff shl 24 or (v * 0x010101)
+        }
+        return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
+    }
+
     /** 사진에서 그 칸만 잘라 작은 그림 파일로 (목록에서 대조용) */
     private fun saveThumb(src: Bitmap, s: SerialParser.Slot): String? = try {
         val bw = s.w * 1.15f
@@ -262,32 +306,45 @@ class MainActivity : AppCompatActivity() {
                 val src = decodeBitmap(uri)
                 val long = maxOf(src.width, src.height).toFloat()
                 val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-                // 크기를 바꿔 세 번 읽고 칸마다 비교 (모두 같으면 확정, 아니면 "확인 필요")
+                // 반사광·그림자를 펴고 대비를 높인 사진 (흐린 글자가 훨씬 잘 읽힌다)
+                val enh = enhance(src)
+                val enhScale = enh.width.toFloat() / src.width // 보정 사진 → 원본 좌표
+                // 보정 사진·원본을 크기를 바꿔 세 번씩 읽고 칸마다 비교 (모두 같으면 확정, 아니면 "확인 필요")
                 val targets = listOf(2400f, 3200f, 4000f)
-                val passes = mutableListOf<List<SerialParser.Line>>()
-                targets.forEachIndexed { i, target ->
-                    runOnUiThread {
-                        notice = "🔍 사진을 꼼꼼히 읽는 중… (${i + 1} / ${targets.size})"
-                        updateStatus()
-                    }
-                    val s = minOf(2.5f, target / long)
-                    val bm = if (abs(s - 1f) < 0.01f) src
-                    else Bitmap.createScaledBitmap(src, (src.width * s).roundToInt(), (src.height * s).roundToInt(), true)
-                    val result = Tasks.await(recognizer.process(InputImage.fromBitmap(bm, 0)))
-                    if (bm !== src) bm.recycle()
-                    passes += result.textBlocks.flatMap { it.lines }.map { l ->
-                        val r = l.boundingBox
-                        SerialParser.Line(
-                            l.text,
-                            (r?.exactCenterX() ?: 0f) / s,
-                            (r?.exactCenterY() ?: 0f) / s,
-                            (r?.width() ?: 0) / s,
-                            (r?.height() ?: 0) / s,
-                        )
+                val total = targets.size * 2
+                var step = 0
+                fun read(img: Bitmap, toSrc: Float): List<List<SerialParser.Line>> {
+                    val lg = maxOf(img.width, img.height).toFloat()
+                    return targets.map { target ->
+                        step++
+                        runOnUiThread {
+                            notice = "🔍 사진을 꼼꼼히 읽는 중… ($step / $total)"
+                            updateStatus()
+                        }
+                        val s = minOf(2.5f, target / lg)
+                        val bm = if (abs(s - 1f) < 0.01f) img
+                        else Bitmap.createScaledBitmap(img, (img.width * s).roundToInt(), (img.height * s).roundToInt(), true)
+                        val result = Tasks.await(recognizer.process(InputImage.fromBitmap(bm, 0)))
+                        if (bm !== img) bm.recycle()
+                        val k = s * toSrc // 읽은 좌표 → 원본 좌표
+                        result.textBlocks.flatMap { it.lines }.map { l ->
+                            val r = l.boundingBox
+                            SerialParser.Line(
+                                l.text,
+                                (r?.exactCenterX() ?: 0f) / k,
+                                (r?.exactCenterY() ?: 0f) / k,
+                                (r?.width() ?: 0) / k,
+                                (r?.height() ?: 0) / k,
+                            )
+                        }
                     }
                 }
+                val enhPasses = read(enh, enhScale)
+                enh.recycle()
+                val orgPasses = read(src, 1f)
                 recognizer.close()
-                val slots = SerialParser.analyze(passes).map { it to (if (it.w > 0f) saveThumb(src, it) else null) }
+                val merged = SerialParser.combine(SerialParser.analyze(enhPasses), SerialParser.analyze(orgPasses))
+                val slots = merged.map { it to (if (it.w > 0f) saveThumb(src, it) else null) }
                 src.recycle()
                 runOnUiThread {
                     notice = null

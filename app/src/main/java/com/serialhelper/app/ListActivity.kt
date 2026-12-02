@@ -46,6 +46,7 @@ class ListActivity : AppCompatActivity() {
         val info: TextView,
         val ok: MaterialButton,
         val skip: MaterialButton,
+        val sug: MaterialButton,
     )
 
     private fun dp(v: Int) = Ui.dp(this, v)
@@ -254,10 +255,31 @@ class ListActivity : AppCompatActivity() {
         infoLine.addView(skip)
         inner.addView(infoLine)
 
+        // 다른 칸과 비교해 빠진 끝 글자를 채운 제안 (사진 보고 맞으면 한 번에 적용)
+        val sug = MaterialButton(this).apply {
+            textSize = 12.5f
+            typeface = Typeface.MONOSPACE
+            isAllCaps = false
+            minHeight = 0
+            minimumHeight = 0
+            insetTop = 0
+            insetBottom = 0
+            cornerRadius = dp(12)
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            visibility = View.GONE
+        }
+        inner.addView(sug, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = dp(34); topMargin = dp(4) })
+
         card.addView(inner)
         container.addView(card, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
 
-        val row = Row(item, card, edit, thumb, state, info, ok, skip)
+        val row = Row(item, card, edit, thumb, state, info, ok, skip, sug)
+        sug.setOnClickListener {
+            val v = sug.tag as? String ?: return@setOnClickListener
+            edit.setText(v) // 글자 바꾸기 → 감시자가 code 반영
+            item.verified = true
+            refreshAll()
+        }
 
         edit.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -285,6 +307,7 @@ class ListActivity : AppCompatActivity() {
     /** 중복·자릿수 비교가 다른 줄에 영향을 주므로 전체를 다시 칠한다. */
     private fun refreshAll() {
         val common = store.commonLength()
+        val ending = store.commonEnding()
         for (r in rows) {
             val it = r.item
             val issues = store.issuesOf(it, common)
@@ -308,6 +331,10 @@ class ListActivity : AppCompatActivity() {
             r.info.text = if (it.verified) "확인함 · ${issues.joinToString(", ")}" else "⚠️ ${issues.joinToString(", ")}"
             r.info.setTextColor(getColor(if (bad) R.color.st_bad_fg else R.color.ink_soft))
             r.ok.visibility = if (bad && it.code.isNotEmpty()) View.VISIBLE else View.GONE
+            val s = if (bad) SerialParser.suggest(it.code, common, ending) else null
+            r.sug.tag = s
+            r.sug.text = if (s != null) "💡 → $s" else ""
+            r.sug.visibility = if (s != null) View.VISIBLE else View.GONE
             r.skip.text = if (it.status == SerialStore.SKIPPED) "복구" else "제외"
 
             val faded = it.status == SerialStore.DONE || it.status == SerialStore.SKIPPED
