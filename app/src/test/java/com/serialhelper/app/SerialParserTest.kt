@@ -64,6 +64,18 @@ class SerialParserTest {
     }
 
     @Test
+    fun positionUsesSerialWordsOnly() {
+        // 왼쪽 책상 무늬가 "|ii" 같은 글자로 읽혀 한 줄에 섞인 경우: 위치는 시리얼 부분만
+        val l = L("|ii! YX37LEVYKEAXAAF", 150f, 100f, 300f, 20f).copy(
+            words = listOf(SerialParser.Word("|ii!", 0f, 90f, 40f, 110f), SerialParser.Word("YX37LEVYKEAXAAF", 60f, 90f, 300f, 110f)),
+        )
+        val (line, code) = SerialParser.extractPairs(listOf(l)).single()
+        assertEquals("YX37LEVYKEAXAAF", code)
+        assertEquals(180f, line.cx, 0.01f)
+        assertEquals(240f, line.w, 0.01f)
+    }
+
+    @Test
     fun warnsOnly() {
         assertTrue(SerialParser.issues("PUCMU5HKR6GJTN", 14).isEmpty())
         assertTrue(SerialParser.issues("PUCMU5HKR6GJ", 14).any { it.contains("12자리") })
