@@ -52,6 +52,18 @@ class SerialParserTest {
     }
 
     @Test
+    fun endingFromSamePhotoAndSuggestion() {
+        val codes = listOf("WXZR5TAQWG4AMAF", "EPTFCYWZD4UN8AF", "CDM8TKYNAGQCSAF", "8M8TRN39KWAHAAF", "54ELBGDPEAU8AAF", "FQT7FKDVXQNAJAF")
+        assertEquals("AF", SerialParser.commonEnding(codes))
+        assertEquals("7499C3FN5FXD5AF", SerialParser.suggest("7499C3FN5FXD5", 15, "AF"))   // AF 통째로 빠짐
+        assertEquals("BDAKQ5R67D798AF", SerialParser.suggest("BDAKQ5R67D798A", 15, "AF"))  // F 하나 빠짐
+        assertNull(SerialParser.suggest("BT863L7EVKWAF", 15, "AF"))                        // 앞이 빠진 건 제안 안 함
+        assertTrue(SerialParser.issues("7VV4QPJQ5EQLDAY", 15, false, "AF").any { it.contains("끝 글자") })
+        // 끝 글자가 섞여 있으면(70% 미만) 비교 안 함
+        assertNull(SerialParser.commonEnding(listOf("PUCMU5HKR6GJTN", "56U68EPP886PDG", "3UJWG9DPYR2EW", "TYKL9RW4T7QR2CF", "QXHCKQAFCGPVWE8")))
+    }
+
+    @Test
     fun warnsOnly() {
         assertTrue(SerialParser.issues("PUCMU5HKR6GJTN", 14).isEmpty())
         assertTrue(SerialParser.issues("PUCMU5HKR6GJ", 14).any { it.contains("12자리") })
