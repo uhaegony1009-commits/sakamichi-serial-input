@@ -275,10 +275,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** 사진에서 그 칸만 잘라 작은 그림 파일로 (목록에서 대조용) */
-    private fun saveThumb(src: Bitmap, s: SerialParser.Slot): String? = try {
-        val bw = s.w * 1.15f
+    private fun saveThumb(src: Bitmap, s: SerialParser.Slot, centerX: Float): String? = try {
+        val bw = s.w * 1.25f
         val bh = s.h * 2.6f
-        val x = (s.cx - bw / 2).coerceAtLeast(0f)
+        val x = (centerX - bw / 2).coerceAtLeast(0f)
         val y = (s.cy - bh / 2).coerceAtLeast(0f)
         val w = minOf(src.width - x, bw)
         val h = minOf(src.height - y, bh)
@@ -335,6 +335,10 @@ class MainActivity : AppCompatActivity() {
                                 (r?.exactCenterY() ?: 0f) / k,
                                 (r?.width() ?: 0) / k,
                                 (r?.height() ?: 0) / k,
+                                // 단어별 위치 (줄에 잡티가 섞여도 시리얼 부분만의 위치를 알 수 있게)
+                                l.elements.mapNotNull { e ->
+                                    e.boundingBox?.let { b -> SerialParser.Word(e.text, b.left / k, b.top / k, b.right / k, b.bottom / k) }
+                                },
                             )
                         }
                     }
@@ -343,8 +347,11 @@ class MainActivity : AppCompatActivity() {
                 enh.recycle()
                 val orgPasses = read(src, 1f)
                 recognizer.close()
-                val merged = SerialParser.combine(SerialParser.analyze(enhPasses), SerialParser.analyze(orgPasses))
-                val slots = merged.map { it to (if (it.w > 0f) saveThumb(src, it) else null) }
+                // 보정 사진 3번 + 원본 3번, 여섯 번 읽은 결과를 칸마다 다수결 (좌표는 모두 원본 기준)
+                val merged = SerialParser.analyze(enhPasses + orgPasses)
+                // 사진 조각은 같은 열의 가운데를 기준으로 (글자 일부만 읽힌 칸도 한쪽으로 밀리지 않게)
+                val colX = SerialParser.columnCenters(merged)
+                val slots = merged.map { it to (if (it.w > 0f) saveThumb(src, it, colX[it] ?: it.cx) else null) }
                 src.recycle()
                 runOnUiThread {
                     notice = null

@@ -18,7 +18,17 @@ object SerialParser {
     /** 실물 응모권에서 안 보이는 헷갈리는 글자 (경고만) */
     private const val CONFUSING = "01OI"
 
-    data class Line(val text: String, val cx: Float = 0f, val cy: Float = 0f, val w: Float = 0f, val h: Float = 0f)
+    /** 단어 하나와 그 위치 (원본 사진 좌표) */
+    data class Word(val text: String, val x0: Float, val y0: Float, val x1: Float, val y1: Float)
+
+    data class Line(
+        val text: String,
+        val cx: Float = 0f,
+        val cy: Float = 0f,
+        val w: Float = 0f,
+        val h: Float = 0f,
+        val words: List<Word> = emptyList(),
+    )
 
     /**
      * 사진 속 응모권 한 칸.
@@ -55,8 +65,52 @@ object SerialParser {
         return code
     }
 
+    /**
+     * 줄에 잡티(책상 무늬 등이 글자로 읽힌 것)가 섞여 있어도 시리얼 글자 부분만의 위치를 구한다.
+     * 영문·숫자 위주 단어가 이어진 덩어리 중 가장 긴 것의 범위.
+     */
+    private fun serialGeom(l: Line): Line {
+        if (l.words.isEmpty()) return l
+        fun good(t: String): Int {
+            val s = fixX(t)
+            val an = s.count { it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' }
+            return if (an > 0 && an >= s.length * 0.6) an else 0
+        }
+        var best: FloatArray? = null
+        var bestN = 0
+        var cur: FloatArray? = null
+        var curN = 0
+        for (w in l.words) {
+            val n = good(w.text)
+            if (n == 0) { cur = null; continue }
+            if (cur == null) { cur = floatArrayOf(w.x0, w.y0, w.x1, w.y1); curN = 0 }
+            cur[0] = minOf(cur[0], w.x0); cur[1] = minOf(cur[1], w.y0)
+            cur[2] = maxOf(cur[2], w.x1); cur[3] = maxOf(cur[3], w.y1)
+            curN += n
+            if (curN > bestN) { bestN = curN; best = cur.copyOf() }
+        }
+        val b = best ?: return l
+        return l.copy(cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2, w = b[2] - b[0], h = b[3] - b[1])
+    }
+
+    /** lines → (줄, 시리얼). 줄의 위치는 시리얼 글자 부분 기준 */
     fun extractPairs(lines: List<Line>): List<Pair<Line, String>> =
-        lines.mapNotNull { l -> serialRun(l.text)?.let { l to it } }
+        lines.mapNotNull { l -> serialRun(l.text)?.let { serialGeom(l) to it } }
+
+    /** 같은 열 칸들의 가운데 x (사진 조각을 열 기준으로 자르기 위해). slot → x */
+    fun columnCenters(slots: List<Slot>): Map<Slot, Float> {
+        val withW = slots.filter { it.w > 0f }
+        if (withW.isEmpty()) return emptyMap()
+        val W = median(withW.map { it.w })
+        val cols = mutableListOf<MutableList<Slot>>()
+        for (s in withW.sortedBy { it.cx }) {
+            val col = cols.lastOrNull()
+            if (col != null && abs(s.cx - median(col.map { it.cx })) < W * 0.6f) col += s else cols += mutableListOf(s)
+        }
+        val out = java.util.IdentityHashMap<Slot, Float>()
+        for (col in cols) { val m = median(col.map { it.cx }); col.forEach { out[it] = m } }
+        return out
+    }
 
     /** 같은 사진·목록에서 가장 많이 나온 자릿수 (비교 기준일 뿐, 규칙 아님) */
     fun commonLength(codes: List<String>): Int? {
@@ -168,8 +222,8 @@ object SerialParser {
         for (k in clusters) {
             val vs = k.o.filter { full(it.c) }.groupingBy { it.c }.eachCount().entries.sortedByDescending { it.value }
             if (vs.isNotEmpty()) {
-                // 읽은 결과가 전부 같아야 확정 (한 번이라도 다르게 읽혔으면 확인 필요)
-                val sure = vs.size == 1 && vs[0].value >= minOf(3, passes.size) && k.o.size == vs[0].value
+                // 다수결: 같은 값이 3번 이상이고 다른 값보다 2배 이상 많으면 확정 (덜 읽힌 조각은 반대표로 치지 않는다)
+                val sure = vs[0].value >= minOf(3, passes.size) && (vs.size == 1 || vs[0].value >= 2 * vs[1].value)
                 slots += Slot(vs[0].key, if (sure) "ok" else "check", k.cx, k.cy, W, H)
             } else {
                 partial += Partial(k.o.maxByOrNull { it.c.length }!!.c, k.cx, k.cy)
