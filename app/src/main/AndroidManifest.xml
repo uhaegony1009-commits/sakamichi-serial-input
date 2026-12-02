@@ -8,7 +8,7 @@
         android:icon="@drawable/ic_launcher"
         android:label="시리얼 입력기"
         android:supportsRtl="true"
-        android:theme="@style/AppTheme">
+        android:theme="@style/AppTheme.Nogi">
 
         <activity
             android:name=".MainActivity"
