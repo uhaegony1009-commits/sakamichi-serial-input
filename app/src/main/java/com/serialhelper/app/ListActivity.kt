@@ -50,14 +50,6 @@ class ListActivity : AppCompatActivity() {
     )
 
     private fun dp(v: Int) = Ui.dp(this, v)
-
-    /** 글자가 길면(일본어 등) 줄바꿈 대신 글자 크기를 min~max sp 사이로 줄임 */
-    private fun oneLine(v: TextView, min: Int, max: Int) {
-        v.maxLines = 1
-        androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
-            v, min, max, 1, android.util.TypedValue.COMPLEX_UNIT_SP
-        )
-    }
     private fun attr(a: Int) = MaterialColors.getColor(this, a, 0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -85,7 +77,6 @@ class ListActivity : AppCompatActivity() {
             textSize = 21f
             setTypeface(null, Typeface.BOLD)
             setTextColor(getColor(R.color.ink))
-            oneLine(this, 14, 21)
         }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         summary = TextView(this).apply {
             textSize = 15f
@@ -118,7 +109,7 @@ class ListActivity : AppCompatActivity() {
         }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(10) })
 
         // 작업 버튼
-        val btns = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false }
+        val btns = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         fun topBtn(label: String, onClick: () -> Unit) = MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
             text = label
             textSize = 12.5f
@@ -126,7 +117,6 @@ class ListActivity : AppCompatActivity() {
             insetTop = 0
             insetBottom = 0
             setPadding(dp(4), 0, dp(4), 0)
-            oneLine(this, 9, 12)
             setOnClickListener { onClick() }
             btns.addView(this, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(6) })
         }
