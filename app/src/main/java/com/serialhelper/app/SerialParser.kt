@@ -278,13 +278,25 @@ object SerialParser {
     }
 
     /** 등록 전에 봐야 할 점. 비어 있으면 정상. commonLen: 같은 목록에서 가장 많은 자릿수 (다르면 경고만) */
-    fun issues(code: String, commonLen: Int?, duplicate: Boolean = false, ending: String? = null): List<String> {
-        val out = mutableListOf<String>()
-        if (commonLen != null && code.length != commonLen) out += "${code.length}자리 — 다른 칸은 ${commonLen}자리예요"
-        else if (ending != null && !code.endsWith(ending)) out += "끝 글자가 다른 칸(…$ending)과 달라요"
+    fun issues(code: String, commonLen: Int?, duplicate: Boolean = false, ending: String? = null): List<Issue> {
+        val out = mutableListOf<Issue>()
+        if (commonLen != null && code.length != commonLen) out += Issue(Issue.LEN, code.length, commonLen)
+        else if (ending != null && !code.endsWith(ending)) out += Issue(Issue.ENDING, ending)
         val bad = code.filter { it in CONFUSING }.toSet()
-        if (bad.isNotEmpty()) out += "헷갈리는 글자 ${bad.joinToString(" ")} — 사진과 비교해 주세요"
-        if (duplicate) out += "중복"
+        if (bad.isNotEmpty()) out += Issue(Issue.CONFUSING, bad.joinToString(" "))
+        if (duplicate) out += Issue(Issue.DUP)
         return out
+    }
+
+    /** 판정 결과 (언어와 무관 — 화면에서 Ui.issueText 로 한국어/일본어 문구로 바꾼다) */
+    data class Issue(val kind: String, val a: Any? = null, val b: Any? = null) {
+        companion object {
+            const val LEN = "len"
+            const val ENDING = "ending"
+            const val CONFUSING = "confusing"
+            const val DUP = "dup"
+            const val MISSING = "missing"
+            const val RECHECK = "recheck"
+        }
     }
 }
