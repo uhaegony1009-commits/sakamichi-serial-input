@@ -21,10 +21,20 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="🎫 시리얼 입력기"
+            android:text="@string/title"
             android:textColor="@color/ink"
             android:textSize="21sp"
             android:textStyle="bold" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/lang"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minWidth="0dp"
+            android:paddingHorizontal="8dp"
+            android:text="@string/lang_btn"
+            android:textSize="13sp" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/go"
@@ -32,7 +42,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:minWidth="0dp"
-            android:text="↻ 새로고침"
+            android:text="@string/refresh"
             android:textSize="13sp" />
     </LinearLayout>
 
@@ -152,7 +162,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="🖼️ 사진" />
+                    android:text="@string/btn_photo" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/camera"
@@ -161,7 +171,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginHorizontal="8dp"
                     android:layout_weight="1"
-                    android:text="📷 촬영" />
+                    android:text="@string/btn_camera" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/list"
@@ -169,7 +179,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="📋 목록" />
+                    android:text="@string/btn_list" />
             </LinearLayout>
 
             <com.google.android.material.button.MaterialButton
