@@ -1,6 +1,6 @@
 package com.serialhelper.app
 
-import android.graphics.Color
+import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.os.Bundle
 import android.text.Editable
@@ -8,15 +8,20 @@ import android.text.InputFilter
 import android.text.InputType
 import android.text.TextWatcher
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.card.MaterialCardView
+import com.google.android.material.color.MaterialColors
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.progressindicator.LinearProgressIndicator
+import com.google.android.material.R as M
 
 /** 인식된 시리얼 확인·수정 화면 */
 class ListActivity : AppCompatActivity() {
@@ -24,45 +29,97 @@ class ListActivity : AppCompatActivity() {
     private lateinit var store: SerialStore
     private lateinit var container: LinearLayout
     private lateinit var summary: TextView
+    private lateinit var progress: LinearProgressIndicator
     private val rows = mutableListOf<Row>()
 
-    private class Row(val item: SerialStore.Item, val view: LinearLayout, val edit: EditText, val info: TextView, val ok: Button)
+    private class Row(
+        val item: SerialStore.Item,
+        val card: MaterialCardView,
+        val edit: EditText,
+        val state: TextView,
+        val info: TextView,
+        val ok: MaterialButton,
+        val skip: MaterialButton,
+    )
+
+    private fun dp(v: Int) = Ui.dp(this, v)
+    private fun attr(a: Int) = MaterialColors.getColor(this, a, 0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        Ui.applyTheme(this)
         super.onCreate(savedInstanceState)
         store = SerialStore(this)
-        val d = resources.displayMetrics.density
-        fun dp(v: Int) = (v * d).toInt()
 
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.WHITE) }
-
-        val top = LinearLayout(this).apply {
+        val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#E8F3F0"))
-            setPadding(dp(10), dp(8), dp(10), dp(4))
+            setPadding(dp(14), dp(10), dp(14), 0)
         }
-        summary = TextView(this).apply { textSize = 15f; setTextColor(Color.parseColor("#1F5A4C")); setTypeface(null, Typeface.BOLD) }
-        top.addView(summary)
-        top.addView(TextView(this).apply {
-            textSize = 12f
-            setTextColor(Color.parseColor("#555555"))
-            text = "사진과 한 줄씩 대조해 주세요. 빨간 줄은 꼭 고치거나 \"맞음\"을 눌러야 입력됩니다.\n등록에 여러 번 실패하면 계정이 일시 정지될 수 있어요."
-        })
-        val btns = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        fun topBtn(label: String, onClick: () -> Unit) = Button(this).apply {
-            text = label
-            textSize = 13f
-            setOnClickListener { onClick() }
-            btns.addView(this, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        }
-        topBtn("직접 추가") { addManual() }
-        topBtn("완료 지우기") { confirm("등록 완료된 시리얼을 목록에서 지울까요?") { removeWhere { it.status == SerialStore.DONE } } }
-        topBtn("전체 지우기") { confirm("목록을 전부 지울까요? (진행 상황도 사라집니다)") { removeWhere { true } } }
-        top.addView(btns)
-        root.addView(top)
 
-        container = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(6), dp(4), dp(6), dp(40)) }
-        root.addView(ScrollView(this).apply { addView(container) }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        // 머리
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        head.addView(MaterialButton(this, null, M.attr.borderlessButtonStyle).apply {
+            text = "‹"
+            textSize = 24f
+            minWidth = 0
+            minimumWidth = 0
+            setPadding(dp(4), 0, dp(10), 0)
+            setOnClickListener { finish() }
+        })
+        head.addView(TextView(this).apply {
+            text = "📋 시리얼 목록"
+            textSize = 21f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(getColor(R.color.ink))
+        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        summary = TextView(this).apply {
+            textSize = 15f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(attr(M.attr.colorPrimary))
+        }
+        head.addView(summary)
+        root.addView(head)
+
+        progress = LinearProgressIndicator(this).apply {
+            max = 100
+            trackThickness = dp(8)
+            trackCornerRadius = dp(8)
+            setIndicatorColor(attr(M.attr.colorPrimary))
+            trackColor = attr(M.attr.colorSecondaryContainer)
+        }
+        root.addView(progress, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(6) })
+
+        // 안내 말풍선
+        root.addView(TextView(this).apply {
+            text = "👀 사진과 한 줄씩 비교해 주세요\n빨간 칸은 고치거나 [맞음]을 눌러야 입력돼요. 등록에 여러 번 실패하면 계정이 일시 정지될 수 있어요."
+            textSize = 12.5f
+            setLineSpacing(0f, 1.15f)
+            setTextColor(attr(M.attr.colorOnPrimaryContainer))
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(16).toFloat()
+                setColor(attr(M.attr.colorPrimaryContainer))
+            }
+        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(10) })
+
+        // 작업 버튼
+        val btns = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        fun topBtn(label: String, onClick: () -> Unit) = MaterialButton(this, null, M.attr.materialButtonOutlinedStyle).apply {
+            text = label
+            textSize = 12.5f
+            cornerRadius = dp(14)
+            insetTop = 0
+            insetBottom = 0
+            setPadding(dp(4), 0, dp(4), 0)
+            setOnClickListener { onClick() }
+            btns.addView(this, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(6) })
+        }
+        topBtn("＋ 직접 추가") { addManual() }
+        topBtn("완료 지우기") { confirm("등록 완료된 시리얼을 목록에서 지울까요?") { removeWhere { it.status == SerialStore.DONE } } }
+        topBtn("전체 지우기") { confirm("목록을 전부 지울까요?\n진행 상황도 사라져요.") { removeWhere { true } } }
+        root.addView(btns, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(10); bottomMargin = dp(4) })
+
+        container = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(4), 0, dp(40)) }
+        root.addView(ScrollView(this).apply { isVerticalScrollBarEnabled = false; addView(container) }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
 
         setContentView(root)
         rebuild()
@@ -76,62 +133,100 @@ class ListActivity : AppCompatActivity() {
     private fun rebuild() {
         container.removeAllViews()
         rows.clear()
+        if (store.items.isEmpty()) {
+            container.addView(TextView(this).apply {
+                text = "🫙\n\n아직 시리얼이 없어요\n메인 화면에서 사진을 불러와 주세요"
+                gravity = Gravity.CENTER
+                textSize = 15f
+                setTextColor(getColor(R.color.ink_soft))
+                setPadding(0, dp(60), 0, 0)
+            })
+        }
         store.items.forEachIndexed { i, item -> rows += makeRow(i, item) }
         refreshAll()
     }
 
     private fun makeRow(index: Int, item: SerialStore.Item): Row {
-        val d = resources.displayMetrics.density
-        fun dp(v: Int) = (v * d).toInt()
-
-        val wrap = LinearLayout(this).apply {
+        val card = MaterialCardView(this).apply {
+            radius = dp(18).toFloat()
+            cardElevation = 0f
+            strokeWidth = dp(1)
+        }
+        val inner = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(4), dp(2), dp(4), dp(2))
+            setPadding(dp(12), dp(8), dp(8), dp(8))
         }
         val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+
+        // 번호 동그라미
         line.addView(TextView(this).apply {
             text = "${index + 1}"
-            textSize = 13f
-            setTextColor(Color.GRAY)
-            gravity = Gravity.END
-        }, LinearLayout.LayoutParams(dp(28), WRAP_CONTENT))
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setTypeface(null, Typeface.BOLD)
+            Ui.pill(this, attr(M.attr.colorSecondaryContainer), attr(M.attr.colorOnSecondaryContainer))
+        }, LinearLayout.LayoutParams(dp(28), dp(28)))
 
         val edit = EditText(this).apply {
             setText(item.code)
             typeface = Typeface.MONOSPACE
             textSize = 17f
-            letterSpacing = 0.05f
+            letterSpacing = 0.06f
+            background = null
+            setTextColor(getColor(R.color.ink))
+            setPadding(dp(10), dp(6), dp(4), dp(6))
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             filters = arrayOf(InputFilter.AllCaps(), InputFilter.LengthFilter(SerialParser.LEN))
             isSingleLine = true
             isEnabled = item.status != SerialStore.DONE
         }
-        line.addView(edit, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = dp(6) })
+        line.addView(edit, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
 
-        val skip = Button(this).apply {
-            textSize = 12f
-            minWidth = 0
-            minimumWidth = 0
-            setPadding(dp(8), 0, dp(8), 0)
-            visibility = if (item.status == SerialStore.DONE) android.view.View.GONE else android.view.View.VISIBLE
+        val state = TextView(this).apply {
+            textSize = 11.5f
+            setTypeface(null, Typeface.BOLD)
+            setPadding(dp(9), dp(3), dp(9), dp(3))
         }
-        line.addView(skip, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-        wrap.addView(line)
+        line.addView(state)
+        inner.addView(line)
 
         val infoLine = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val info = TextView(this).apply { textSize = 12f; setPadding(dp(34), 0, 0, dp(2)) }
+        val info = TextView(this).apply {
+            textSize = 12f
+            setPadding(dp(38), 0, dp(4), 0)
+        }
         infoLine.addView(info, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        val ok = Button(this).apply {
+        val ok = MaterialButton(this).apply {
             text = "맞음"
             textSize = 12f
             minWidth = 0
             minimumWidth = 0
+            minHeight = 0
+            minimumHeight = 0
+            insetTop = 0
+            insetBottom = 0
+            cornerRadius = dp(14)
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            backgroundTintList = ColorStateList.valueOf(getColor(R.color.st_bad_fg))
         }
-        infoLine.addView(ok, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-        wrap.addView(infoLine)
-        container.addView(wrap, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(3) })
+        infoLine.addView(ok, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dp(4) })
+        val skip = MaterialButton(this, null, M.attr.borderlessButtonStyle).apply {
+            textSize = 12f
+            minWidth = 0
+            minimumWidth = 0
+            minHeight = 0
+            minimumHeight = 0
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            setTextColor(getColor(R.color.ink_soft))
+            visibility = if (item.status == SerialStore.DONE) View.GONE else View.VISIBLE
+        }
+        infoLine.addView(skip)
+        inner.addView(infoLine)
 
-        val row = Row(item, wrap, edit, info, ok)
+        card.addView(inner)
+        container.addView(card, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
+
+        val row = Row(item, card, edit, state, info, ok, skip)
 
         edit.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -148,10 +243,8 @@ class ListActivity : AppCompatActivity() {
             item.verified = true
             refreshAll()
         }
-        skip.text = if (item.status == SerialStore.SKIPPED) "복구" else "제외"
         skip.setOnClickListener {
             item.status = if (item.status == SerialStore.SKIPPED) SerialStore.PENDING else SerialStore.SKIPPED
-            skip.text = if (item.status == SerialStore.SKIPPED) "복구" else "제외"
             refreshAll()
         }
         return row
@@ -162,47 +255,48 @@ class ListActivity : AppCompatActivity() {
         for (r in rows) {
             val it = r.item
             val issues = store.issuesOf(it)
-            val stateText = when (it.status) {
-                SerialStore.DONE -> "등록 완료"
-                SerialStore.FILLED -> "입력함 (등록 확인 전)"
-                SerialStore.SKIPPED -> "제외"
-                else -> "대기"
-            }
             val problem = issues.isNotEmpty() && it.status != SerialStore.DONE && it.status != SerialStore.SKIPPED
-            r.info.text = when {
-                problem && it.verified -> "$stateText · 확인함 (${issues.joinToString(", ")})"
-                problem -> "⚠ ${issues.joinToString(", ")}"
-                else -> stateText
+            val bad = problem && !it.verified
+
+            val (label, bg, fg) = when {
+                it.status == SerialStore.DONE -> Triple("완료 ✓", R.color.st_done_bg, R.color.st_done_fg)
+                it.status == SerialStore.SKIPPED -> Triple("제외", R.color.st_wait_bg, R.color.st_wait_fg)
+                bad -> Triple("확인 필요", R.color.st_bad_bg, R.color.st_bad_fg)
+                it.status == SerialStore.FILLED -> Triple("입력함", R.color.st_fill_bg, R.color.st_fill_fg)
+                else -> Triple("대기", R.color.st_wait_bg, R.color.st_wait_fg)
             }
-            r.info.setTextColor(if (problem && !it.verified) Color.parseColor("#C62828") else Color.parseColor("#666666"))
-            r.ok.visibility = if (problem && !it.verified) android.view.View.VISIBLE else android.view.View.GONE
-            r.view.setBackgroundColor(
-                Color.parseColor(
-                    when {
-                        it.status == SerialStore.DONE -> "#EEEEEE"
-                        it.status == SerialStore.SKIPPED -> "#F5F5F5"
-                        problem && !it.verified -> "#FDECEA"
-                        it.status == SerialStore.FILLED -> "#FFF8E1"
-                        else -> "#FFFFFF"
-                    }
-                )
-            )
+            r.state.text = label
+            Ui.pill(r.state, getColor(bg), getColor(fg))
+
+            r.info.visibility = if (problem) View.VISIBLE else View.GONE
+            r.info.text = if (it.verified) "확인함 · ${issues.joinToString(", ")}" else "⚠️ ${issues.joinToString(", ")}"
+            r.info.setTextColor(getColor(if (bad) R.color.st_bad_fg else R.color.ink_soft))
+            r.ok.visibility = if (bad) View.VISIBLE else View.GONE
+            r.skip.text = if (it.status == SerialStore.SKIPPED) "복구" else "제외"
+
+            val faded = it.status == SerialStore.DONE || it.status == SerialStore.SKIPPED
+            r.card.alpha = if (faded) 0.55f else 1f
+            r.card.setCardBackgroundColor(getColor(if (bad) R.color.st_bad_bg else android.R.color.white))
+            r.card.strokeColor = if (bad) getColor(R.color.st_bad_fg) else attr(M.attr.colorOutline)
         }
-        val total = store.items.size
-        summary.text = "전체 $total · 완료 ${store.count(SerialStore.DONE)} · 남음 ${store.count(SerialStore.PENDING)}" +
-            "  (10개씩 ${(store.count(SerialStore.PENDING) + 9) / 10}회)"
+        val target = store.items.size - store.count(SerialStore.SKIPPED)
+        val done = store.count(SerialStore.DONE)
+        summary.text = if (store.items.isEmpty()) "" else "$done / $target"
+        progress.setProgressCompat(if (target > 0) done * 100 / target else 0, false)
     }
 
     private fun addManual() {
         val input = EditText(this).apply {
             typeface = Typeface.MONOSPACE
+            textSize = 18f
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
             filters = arrayOf(InputFilter.AllCaps(), InputFilter.LengthFilter(SerialParser.LEN))
             hint = "시리얼 15자리"
         }
-        AlertDialog.Builder(this)
-            .setTitle("시리얼 직접 추가")
-            .setView(input)
+        val box = LinearLayout(this).apply { setPadding(dp(22), dp(8), dp(22), 0); addView(input, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("✏️ 시리얼 직접 추가")
+            .setView(box)
             .setPositiveButton("추가") { _, _ ->
                 val v = SerialParser.normalize(input.text.toString())
                 if (v.isNotEmpty()) {
@@ -222,7 +316,7 @@ class ListActivity : AppCompatActivity() {
     }
 
     private fun confirm(msg: String, action: () -> Unit) {
-        AlertDialog.Builder(this)
+        MaterialAlertDialogBuilder(this)
             .setMessage(msg)
             .setPositiveButton("확인") { _, _ -> action() }
             .setNegativeButton("취소", null)

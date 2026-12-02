@@ -4,23 +4,23 @@ import android.annotation.SuppressLint
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.view.inputmethod.EditorInfo
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.ArrayAdapter
-import android.widget.Button
-import android.widget.EditText
-import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.chip.Chip
+import com.google.android.material.chip.ChipGroup
+import com.google.android.material.color.MaterialColors
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
@@ -29,23 +29,22 @@ import java.io.File
 
 class MainActivity : AppCompatActivity() {
 
-    private val groups = listOf(
-        "노기자카46" to "nogizaka46",
-        "사쿠라자카46" to "sakurazaka46",
-        "히나타자카46" to "hinatazaka46",
-    )
-
     private lateinit var web: WebView
     private lateinit var status: TextView
-    private lateinit var group: Spinner
-    private lateinit var single: EditText
-    private lateinit var nextBtn: Button
+    private lateinit var count: TextView
+    private lateinit var sub: TextView
+    private lateinit var progress: LinearProgressIndicator
+    private lateinit var eventLabel: TextView
+    private lateinit var nextBtn: MaterialButton
     private lateinit var store: SerialStore
 
     /** 페이지를 새로 연 뒤 입력할 시리얼 */
     private var pendingFill: List<String>? = null
     private var retried = false
     private var captureUri: Uri? = null
+
+    /** 입력 직후 잠깐 보여 줄 안내 (다음 updateStatus 까지) */
+    private var notice: String? = null
 
     private val pickImage = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) recognize(uri)
@@ -57,24 +56,29 @@ class MainActivity : AppCompatActivity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
+        Ui.applyTheme(this)
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         store = SerialStore(this)
 
         web = findViewById(R.id.web)
         status = findViewById(R.id.status)
-        group = findViewById(R.id.group)
-        single = findViewById(R.id.single)
+        count = findViewById(R.id.count)
+        sub = findViewById(R.id.sub)
+        progress = findViewById(R.id.progress)
+        eventLabel = findViewById(R.id.event)
         nextBtn = findViewById(R.id.next)
+        Ui.pill(
+            eventLabel,
+            MaterialColors.getColor(eventLabel, com.google.android.material.R.attr.colorPrimaryContainer),
+            MaterialColors.getColor(eventLabel, com.google.android.material.R.attr.colorOnPrimaryContainer),
+        )
 
-        val prefs = getSharedPreferences("settings", MODE_PRIVATE)
-        group.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, groups.map { it.first })
-        group.setSelection(prefs.getInt("group", 0))
-        single.setText(prefs.getString("single", "43rd"))
+        setupGroupChips()
 
-        findViewById<Button>(R.id.go).setOnClickListener { openRegistration() }
-        single.setOnEditorActionListener { _, id, _ ->
-            if (id == EditorInfo.IME_ACTION_GO) { openRegistration(); true } else false
+        findViewById<MaterialButton>(R.id.go).setOnClickListener {
+            eventBase = null
+            openLatest()
         }
 
         CookieManager.getInstance().setAcceptCookie(true)
@@ -100,13 +104,12 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
-        findViewById<Button>(R.id.pick).setOnClickListener { pickImage.launch("image/*") }
-        findViewById<Button>(R.id.camera).setOnClickListener { capture() }
-        findViewById<Button>(R.id.list).setOnClickListener { startActivity(Intent(this, ListActivity::class.java)) }
+        findViewById<MaterialButton>(R.id.pick).setOnClickListener { pickImage.launch("image/*") }
+        findViewById<MaterialButton>(R.id.camera).setOnClickListener { capture() }
+        findViewById<MaterialButton>(R.id.list).setOnClickListener { openList() }
         nextBtn.setOnClickListener { onNext() }
 
-        if (savedInstanceState == null) web.loadUrl(registrationUrl())
-        else web.restoreState(savedInstanceState)
+        openLatest()
     }
 
     override fun onResume() {
@@ -115,27 +118,76 @@ class MainActivity : AppCompatActivity() {
         updateStatus()
     }
 
-    override fun onSaveInstanceState(outState: Bundle) {
-        super.onSaveInstanceState(outState)
-        web.saveState(outState)
+    private fun openList() = startActivity(Intent(this, ListActivity::class.java))
+
+    // ---------- 그룹 ----------
+
+    private fun setupGroupChips() {
+        val chips = findViewById<ChipGroup>(R.id.groups)
+        val current = Ui.groupIndex(this)
+        Ui.GROUPS.forEachIndexed { i, g ->
+            val chip = Chip(this, null, com.google.android.material.R.attr.chipStyle).apply {
+                id = 1000 + i
+                text = "${g.emoji} ${g.name.removeSuffix("46")}"
+                isCheckable = true
+                isCheckedIconVisible = false
+                textSize = 14f
+                chipCornerRadius = Ui.dp(context, 20).toFloat()
+                chipStrokeWidth = 0f
+                isChecked = i == current
+            }
+            if (i == current) {
+                chip.chipBackgroundColor = android.content.res.ColorStateList.valueOf(
+                    MaterialColors.getColor(chip, com.google.android.material.R.attr.colorPrimary)
+                )
+                chip.setTextColor(0xFFFFFFFF.toInt())
+                chip.setTypeface(chip.typeface, android.graphics.Typeface.BOLD)
+            } else {
+                chip.chipBackgroundColor = android.content.res.ColorStateList.valueOf(0xFFFFFFFF.toInt())
+                chip.setTextColor(getColor(R.color.ink_soft))
+            }
+            chips.addView(chip)
+        }
+        chips.setOnCheckedStateChangeListener { _, ids ->
+            val i = (ids.firstOrNull() ?: return@setOnCheckedStateChangeListener) - 1000
+            if (i != Ui.groupIndex(this)) {
+                Ui.setGroupIndex(this, i)
+                recreate() // 그룹 색으로 다시 그리기 (로그인은 유지됨)
+            }
+        }
     }
 
     // ---------- 이벤트 주소 ----------
 
-    private fun registrationUrl(): String {
-        val s = single.text.toString().trim()
-        if (s.startsWith("http")) return if (s.contains("#")) s else "$s#/registration"
-        val slug = groups[group.selectedItemPosition].second
-        return "https://ticket.fortunemeets.app/$slug/$s#/registration"
+    private fun group() = Ui.GROUPS[Ui.groupIndex(this)]
+
+    /** 최신 싱글 이벤트 주소 (# 앞부분). 아직 못 찾았으면 null. */
+    private var eventBase: String? = null
+
+    private fun registrationUrl() = "$eventBase#/registration"
+
+    /** 그룹 목록에서 최신 싱글을 찾아 둔 뒤 then 실행. 못 찾으면 그룹 목록 페이지를 띄운다. */
+    private fun resolveLatest(then: () -> Unit) {
+        val slug = group().slug
+        eventLabel.text = "최신 싱글 찾는 중…"
+        Thread {
+            val single = try { LatestEvent.fetch(slug) } catch (e: Exception) { null }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (single == null) {
+                    eventLabel.text = "최신 싱글을 못 찾았어요"
+                    toast("최신 싱글 페이지를 못 찾았어요. 목록에서 직접 골라 주세요.")
+                    web.loadUrl("${LatestEvent.HOST}/$slug")
+                } else {
+                    eventBase = "${LatestEvent.HOST}/$slug/$single"
+                    eventLabel.text = "✨ $single 응모 페이지"
+                    then()
+                }
+            }
+        }.start()
     }
 
-    private fun openRegistration() {
-        getSharedPreferences("settings", MODE_PRIVATE).edit()
-            .putInt("group", group.selectedItemPosition)
-            .putString("single", single.text.toString().trim())
-            .apply()
-        web.loadUrl(registrationUrl())
-    }
+    private fun openLatest() = resolveLatest { web.loadUrl(registrationUrl()) }
 
     // ---------- 사진 → 시리얼 ----------
 
@@ -148,10 +200,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun recognize(uri: Uri) {
-        status.text = "글자 인식 중…"
+        notice = "🔍 글자를 읽는 중이에요…"
+        updateStatus()
         val image = try {
             InputImage.fromFilePath(this, uri)
         } catch (e: Exception) {
+            notice = null
             toast("사진을 열 수 없어요: ${e.message}")
             updateStatus()
             return
@@ -167,9 +221,11 @@ class MainActivity : AppCompatActivity() {
                         r?.width()?.toFloat() ?: 0f,
                     )
                 }
+                notice = null
                 onRecognized(SerialParser.extract(lines))
             }
             .addOnFailureListener { e ->
+                notice = null
                 toast("인식 실패: ${e.message}")
                 updateStatus()
             }
@@ -178,9 +234,9 @@ class MainActivity : AppCompatActivity() {
     private fun onRecognized(found: List<String>) {
         updateStatus()
         if (found.isEmpty()) {
-            AlertDialog.Builder(this)
-                .setTitle("시리얼을 못 찾았어요")
-                .setMessage("시리얼 칸이 잘 보이게, 흔들리지 않게 다시 찍어 주세요.\n카톡 등으로 압축된 사진보다 원본 사진이 잘 읽힙니다.")
+            dialog()
+                .setTitle("🥲 시리얼을 못 찾았어요")
+                .setMessage("시리얼 칸이 잘 보이게, 흔들리지 않게 다시 찍어 주세요.\n카톡 등으로 압축된 사진보다 원본 사진이 잘 읽혀요.")
                 .setPositiveButton("확인", null)
                 .show()
             return
@@ -189,17 +245,16 @@ class MainActivity : AppCompatActivity() {
         val suspicious = store.items.count { it.status == SerialStore.PENDING && !it.verified && store.issuesOf(it).isNotEmpty() }
         val rounds = (store.count(SerialStore.PENDING) + SerialStore.BATCH - 1) / SerialStore.BATCH
         val msg = buildString {
-            append("시리얼 ${found.size}개를 찾았어요.\n")
             append("새로 추가 ${added}개")
-            if (dup > 0) append(" · 이미 목록에 있음 ${dup}개")
+            if (dup > 0) append(" · 이미 있던 ${dup}개")
             append("\n\n사진 속 응모권 수와 맞는지 꼭 확인해 주세요.\n")
-            append("사이트는 한 번에 10개까지라서 ${rounds}번에 나눠 입력합니다.")
-            if (suspicious > 0) append("\n\n⚠ 확인이 필요한 시리얼 ${suspicious}개 — 목록에서 빨간 줄을 고쳐 주세요.")
+            append("한 번에 10개씩, ${rounds}번에 나눠 입력할게요.")
+            if (suspicious > 0) append("\n\n⚠️ 확인이 필요한 시리얼 ${suspicious}개 — 목록에서 빨간 칸을 봐 주세요.")
         }
-        AlertDialog.Builder(this)
-            .setTitle("인식 완료")
+        dialog()
+            .setTitle("🎉 시리얼 ${found.size}개를 찾았어요")
             .setMessage(msg)
-            .setPositiveButton("목록 확인") { _, _ -> startActivity(Intent(this, ListActivity::class.java)) }
+            .setPositiveButton("목록 확인") { _, _ -> openList() }
             .setNegativeButton("닫기", null)
             .show()
     }
@@ -212,12 +267,12 @@ class MainActivity : AppCompatActivity() {
             fillNext()
             return
         }
-        AlertDialog.Builder(this)
-            .setTitle("직전 ${filled.size}개 등록 결과")
+        dialog()
+            .setTitle("직전 ${filled.size}개, 등록했나요?")
             .setMessage(
-                "직전에 입력한 ${filled.size}개를 「シリアルナンバー登録」으로 등록 완료했나요?\n\n" +
-                    "• 완료 → 다음 10개를 입력합니다\n" +
-                    "• 다시 입력 → 같은 시리얼을 다시 넣습니다 (오류가 났거나 아직 안 눌렀을 때)"
+                "「シリアルナンバー登録」으로 등록을 마쳤다면 [완료]를 눌러 주세요.\n\n" +
+                    "• 완료 → 다음 10개를 입력해요\n" +
+                    "• 다시 입력 → 같은 시리얼을 다시 넣어요 (오류가 났거나 아직 안 눌렀을 때)"
             )
             .setPositiveButton("완료, 다음 10개") { _, _ ->
                 filled.forEach { it.status = SerialStore.DONE }
@@ -233,22 +288,26 @@ class MainActivity : AppCompatActivity() {
         val batch = store.nextBatch()
         if (batch.isEmpty()) {
             updateStatus()
-            toast(if (store.items.isEmpty()) "먼저 사진을 불러와 주세요" else "남은 시리얼이 없어요")
+            toast(if (store.items.isEmpty()) "먼저 사진을 불러와 주세요" else "🎉 모든 시리얼을 다 입력했어요")
             return
         }
         startFill(batch)
     }
 
     private fun startFill(batch: List<SerialStore.Item>) {
+        if (eventBase == null) {
+            resolveLatest { startFill(batch) }
+            return
+        }
         val blocking = store.blocking(batch)
         if (blocking.isNotEmpty()) {
-            AlertDialog.Builder(this)
-                .setTitle("확인이 필요한 시리얼")
+            dialog()
+                .setTitle("⚠️ 확인이 필요한 시리얼")
                 .setMessage(
                     blocking.joinToString("\n") { "${it.code.ifEmpty { "(빈칸)" }} — ${store.issuesOf(it).joinToString(", ")}" } +
-                        "\n\n등록에 여러 번 실패하면 계정이 일시 정지될 수 있어요. 목록에서 고치거나 \"맞음\"을 눌러 주세요."
+                        "\n\n등록에 여러 번 실패하면 계정이 일시 정지될 수 있어요. 목록에서 고치거나 [맞음]을 눌러 주세요."
                 )
-                .setPositiveButton("목록 열기") { _, _ -> startActivity(Intent(this, ListActivity::class.java)) }
+                .setPositiveButton("목록 열기") { _, _ -> openList() }
                 .setNegativeButton("취소", null)
                 .show()
             return
@@ -317,19 +376,16 @@ class MainActivity : AppCompatActivity() {
             store.filled().forEach { it.status = SerialStore.PENDING }
             store.save()
             updateStatus()
-            AlertDialog.Builder(this)
+            dialog()
                 .setTitle("등록 화면을 못 찾았어요")
-                .setMessage("로그인이 풀렸거나 주소가 틀렸을 수 있어요.\n위쪽에서 그룹·싱글을 확인하고, 로그인한 뒤 다시 눌러 주세요.")
+                .setMessage("로그인이 풀렸거나 페이지가 바뀌었을 수 있어요.\n로그인한 뒤 다시 눌러 주세요.")
                 .setPositiveButton("확인", null)
                 .show()
             return
         }
+        notice = if (ok == total) "✅ ${ok}개 입력 완료! 확인 후 「シリアルナンバー登録」을 눌러 주세요"
+        else "⚠️ ${total}개 중 ${ok}개만 들어갔어요 — 화면을 확인해 주세요"
         updateStatus()
-        if (ok == total) {
-            status.text = "✅ ${ok}개 입력됨 — 내용 확인 후 「シリアルナンバー登録」을 직접 눌러 주세요"
-        } else {
-            status.text = "⚠ ${total}개 중 ${ok}개만 입력됨 — 화면을 확인해 주세요"
-        }
     }
 
     // ---------- 표시 ----------
@@ -340,21 +396,40 @@ class MainActivity : AppCompatActivity() {
         val filled = store.count(SerialStore.FILLED)
         val pending = store.count(SerialStore.PENDING)
         val skipped = store.count(SerialStore.SKIPPED)
-        status.text = if (total == 0) {
-            "① 사이트에 로그인 ② 시리얼 사진 불러오기 ③ 10개씩 입력"
-        } else buildString {
-            append("전체 $total · 완료 $done")
-            if (filled > 0) append(" · 입력중 $filled")
-            append(" · 남음 $pending")
-            if (skipped > 0) append(" · 제외 $skipped")
+        val target = total - skipped
+
+        if (total == 0) {
+            status.text = "시작해 볼까요? 🙌"
+            count.text = ""
+            progress.progress = 0
+            sub.text = "① 위 화면에서 로그인  ② 시리얼 사진 불러오기  ③ 10개씩 입력"
+        } else {
+            status.text = when {
+                pending == 0 && filled == 0 -> "🎉 전부 끝났어요!"
+                filled > 0 -> "입력한 ${filled}개를 등록해 주세요"
+                else -> "남은 시리얼 ${pending}개"
+            }
+            count.text = "$done / $target"
+            progress.setProgressCompat(if (target > 0) done * 100 / target else 0, true)
+            sub.text = buildString {
+                append("완료 $done · 남음 $pending")
+                if (filled > 0) append(" · 입력중 $filled")
+                if (skipped > 0) append(" · 제외 $skipped")
+            }
         }
+        notice?.let { sub.text = it }
+
         val n = minOf(SerialStore.BATCH, pending)
         nextBtn.text = when {
-            filled > 0 -> "등록 완료 → 다음 ${if (n > 0) "${n}개" else ""} 입력"
-            n > 0 -> "다음 ${n}개 입력"
-            else -> "입력할 시리얼 없음"
+            filled > 0 -> if (n > 0) "등록했어요 → 다음 ${n}개 ✨" else "등록했어요 ✔"
+            n > 0 -> "다음 ${n}개 입력하기 ✨"
+            else -> "입력할 시리얼이 없어요"
         }
+        nextBtn.isEnabled = filled > 0 || n > 0
+        notice = null
     }
+
+    private fun dialog() = MaterialAlertDialogBuilder(this)
 
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()
 }
