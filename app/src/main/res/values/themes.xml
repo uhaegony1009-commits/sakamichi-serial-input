@@ -61,6 +61,14 @@
         <item name="android:insetBottom">0dp</item>
         <item name="android:minHeight">52dp</item>
         <item name="cornerRadius">18dp</item>
+        <!-- 일본어 등 글자가 길어도 한 줄: 넘치면 글자 크기를 줄임 -->
+        <item name="android:maxLines">1</item>
+        <item name="android:paddingStart">6dp</item>
+        <item name="android:paddingEnd">6dp</item>
+        <item name="autoSizeTextType">uniform</item>
+        <item name="autoSizeMinTextSize">10sp</item>
+        <item name="autoSizeMaxTextSize">14sp</item>
+        <item name="autoSizeStepGranularity">1sp</item>
     </style>
 
     <style name="Corner16">
