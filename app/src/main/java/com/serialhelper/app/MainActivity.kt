@@ -84,6 +84,7 @@ class MainActivity : AppCompatActivity() {
 
         setupGroupChips()
 
+        findViewById<MaterialButton>(R.id.lang).setOnClickListener { Ui.toggleLanguage(this) }
         findViewById<MaterialButton>(R.id.go).setOnClickListener {
             eventBase = null
             openLatest()
@@ -136,7 +137,7 @@ class MainActivity : AppCompatActivity() {
         Ui.GROUPS.forEachIndexed { i, g ->
             val chip = Chip(this, null, com.google.android.material.R.attr.chipStyle).apply {
                 id = 1000 + i
-                text = "${g.emoji} ${g.name.removeSuffix("46")}"
+                text = "${g.emoji} ${Ui.groupName(this@MainActivity, i)}"
                 isCheckable = true
                 isCheckedIconVisible = false
                 textSize = 14f
@@ -177,18 +178,18 @@ class MainActivity : AppCompatActivity() {
     /** 그룹 목록에서 최신 싱글을 찾아 둔 뒤 then 실행. 못 찾으면 그룹 목록 페이지를 띄운다. */
     private fun resolveLatest(then: () -> Unit) {
         val slug = group().slug
-        eventLabel.text = "최신 싱글 찾는 중…"
+        eventLabel.text = getString(R.string.finding)
         Thread {
             val single = try { LatestEvent.fetch(slug) } catch (e: Exception) { null }
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 if (single == null) {
-                    eventLabel.text = "최신 싱글을 못 찾았어요"
-                    toast("최신 싱글 페이지를 못 찾았어요. 목록에서 직접 골라 주세요.")
+                    eventLabel.text = getString(R.string.not_found)
+                    toast(getString(R.string.not_found_toast))
                     web.loadUrl("${LatestEvent.HOST}/$slug")
                 } else {
                     eventBase = "${LatestEvent.HOST}/$slug/$single"
-                    eventLabel.text = "✨ $single 응모 페이지"
+                    eventLabel.text = getString(R.string.event_page, single)
                     then()
                 }
             }
@@ -226,7 +227,7 @@ class MainActivity : AppCompatActivity() {
             while (maxOf(bounds.outWidth, bounds.outHeight) / sample > maxLong) sample *= 2
             contentResolver.openInputStream(uri).use {
                 BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
-            } ?: throw IllegalStateException("사진을 열 수 없어요")
+            } ?: throw IllegalStateException(getString(R.string.cannot_open))
         }
     }
 
@@ -299,7 +300,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun recognize(uri: Uri) {
-        notice = "🔍 사진을 여는 중…"
+        notice = getString(R.string.opening)
         updateStatus()
         Thread {
             try {
@@ -318,7 +319,7 @@ class MainActivity : AppCompatActivity() {
                     return targets.map { target ->
                         step++
                         runOnUiThread {
-                            notice = "🔍 사진을 꼼꼼히 읽는 중… ($step / $total)"
+                            notice = getString(R.string.reading_n, step, total)
                             updateStatus()
                         }
                         val s = minOf(2.5f, target / lg)
@@ -360,7 +361,7 @@ class MainActivity : AppCompatActivity() {
             } catch (e: Exception) {
                 runOnUiThread {
                     notice = null
-                    toast("사진을 읽지 못했어요: ${e.message}")
+                    toast(getString(R.string.photo_fail, e.message ?: ""))
                     updateStatus()
                 }
             }
@@ -371,9 +372,9 @@ class MainActivity : AppCompatActivity() {
         updateStatus()
         if (slots.isEmpty()) {
             dialog()
-                .setTitle("🥲 시리얼을 못 찾았어요")
-                .setMessage("시리얼 칸이 잘 보이게, 흔들리지 않게 다시 찍어 주세요.\n카톡 등으로 압축된 사진보다 원본 사진이 잘 읽혀요.")
-                .setPositiveButton("확인", null)
+                .setTitle(R.string.none_title)
+                .setMessage(R.string.none_body)
+                .setPositiveButton(R.string.ok, null)
                 .show()
             return
         }
@@ -382,18 +383,17 @@ class MainActivity : AppCompatActivity() {
         val miss = n("bad") + n("gap")
         val rounds = (store.count(SerialStore.PENDING) + SerialStore.BATCH - 1) / SerialStore.BATCH
         val msg = buildString {
-            append("✅ 확정 ${n("ok")}개")
-            if (n("check") > 0) append("\n👀 확인 필요 ${n("check")}개 — 사진과 비교 후 [맞음]")
-            if (miss > 0) append("\n✏️ 못 읽은 칸 ${miss}개 — 사진 조각을 보고 직접 입력")
-            if (dup > 0) append("\n(이미 목록에 있던 ${dup}개는 건너뜀)")
-            append("\n\n사진 속 응모권 수(${slots.size}장)와 맞는지 꼭 확인해 주세요.")
-            append("\n한 번에 10개씩, ${rounds}번에 나눠 입력할게요.")
+            append(getString(R.string.found_sure, n("ok")))
+            if (n("check") > 0) append(getString(R.string.found_check, n("check")))
+            if (miss > 0) append(getString(R.string.found_miss, miss))
+            if (dup > 0) append(getString(R.string.found_dup, dup))
+            append(getString(R.string.found_tail, slots.size, rounds))
         }
         dialog()
-            .setTitle("🎉 응모권 ${slots.size}장을 찾았어요")
+            .setTitle(getString(R.string.found_title, slots.size))
             .setMessage(msg)
-            .setPositiveButton("목록 확인") { _, _ -> openList() }
-            .setNegativeButton("닫기", null)
+            .setPositiveButton(R.string.open_list) { _, _ -> openList() }
+            .setNegativeButton(R.string.close, null)
             .show()
     }
 
@@ -406,19 +406,15 @@ class MainActivity : AppCompatActivity() {
             return
         }
         dialog()
-            .setTitle("직전 ${filled.size}개, 등록했나요?")
-            .setMessage(
-                "「シリアルナンバー登録」으로 등록을 마쳤다면 [완료]를 눌러 주세요.\n\n" +
-                    "• 완료 → 다음 10개를 입력해요\n" +
-                    "• 다시 입력 → 같은 시리얼을 다시 넣어요 (오류가 났거나 아직 안 눌렀을 때)"
-            )
-            .setPositiveButton("완료, 다음 10개") { _, _ ->
+            .setTitle(getString(R.string.ask_done_title, filled.size))
+            .setMessage(R.string.ask_done_body)
+            .setPositiveButton(R.string.done_next) { _, _ ->
                 filled.forEach { it.status = SerialStore.DONE }
                 store.save()
                 fillNext()
             }
-            .setNeutralButton("다시 입력") { _, _ -> startFill(filled) }
-            .setNegativeButton("취소", null)
+            .setNeutralButton(R.string.again) { _, _ -> startFill(filled) }
+            .setNegativeButton(R.string.cancel, null)
             .show()
     }
 
@@ -426,7 +422,7 @@ class MainActivity : AppCompatActivity() {
         val batch = store.nextBatch()
         if (batch.isEmpty()) {
             updateStatus()
-            toast(if (store.items.isEmpty()) "먼저 사진을 불러와 주세요" else "🎉 모든 시리얼을 다 입력했어요")
+            toast(getString(if (store.items.isEmpty()) R.string.load_photo_first else R.string.all_entered))
             return
         }
         startFill(batch)
@@ -440,13 +436,13 @@ class MainActivity : AppCompatActivity() {
         val blocking = store.blocking(batch)
         if (blocking.isNotEmpty()) {
             dialog()
-                .setTitle("⚠️ 확인이 필요한 시리얼")
+                .setTitle(R.string.block_title)
                 .setMessage(
-                    blocking.joinToString("\n") { "${it.code.ifEmpty { "(빈칸)" }} — ${store.issuesOf(it).joinToString(", ")}" } +
-                        "\n\n등록에 여러 번 실패하면 계정이 일시 정지될 수 있어요. 목록에서 고치거나 [맞음]을 눌러 주세요."
+                    blocking.joinToString("\n") { "${it.code.ifEmpty { getString(R.string.blank) }} — ${Ui.issuesText(this, store.issuesOf(it))}" } +
+                        getString(R.string.block_body)
                 )
-                .setPositiveButton("목록 열기") { _, _ -> openList() }
-                .setNegativeButton("취소", null)
+                .setPositiveButton(R.string.open_list_btn) { _, _ -> openList() }
+                .setNegativeButton(R.string.cancel, null)
                 .show()
             return
         }
@@ -515,14 +511,14 @@ class MainActivity : AppCompatActivity() {
             store.save()
             updateStatus()
             dialog()
-                .setTitle("등록 화면을 못 찾았어요")
-                .setMessage("로그인이 풀렸거나 페이지가 바뀌었을 수 있어요.\n로그인한 뒤 다시 눌러 주세요.")
-                .setPositiveButton("확인", null)
+                .setTitle(R.string.no_form_title)
+                .setMessage(R.string.no_form_body)
+                .setPositiveButton(R.string.ok, null)
                 .show()
             return
         }
-        notice = if (ok == total) "✅ ${ok}개 입력 완료! 확인 후 「シリアルナンバー登録」을 눌러 주세요"
-        else "⚠️ ${total}개 중 ${ok}개만 들어갔어요 — 화면을 확인해 주세요"
+        notice = if (ok == total) getString(R.string.filled_ok, ok)
+        else getString(R.string.filled_partial, total, ok)
         updateStatus()
     }
 
@@ -537,31 +533,31 @@ class MainActivity : AppCompatActivity() {
         val target = total - skipped
 
         if (total == 0) {
-            status.text = "시작해 볼까요? 🙌"
+            status.text = getString(R.string.start)
             count.text = ""
             progress.progress = 0
-            sub.text = "① 위 화면에서 로그인  ② 시리얼 사진 불러오기  ③ 10개씩 입력"
+            sub.text = getString(R.string.start_sub)
         } else {
             status.text = when {
-                pending == 0 && filled == 0 -> "🎉 전부 끝났어요!"
-                filled > 0 -> "입력한 ${filled}개를 등록해 주세요"
-                else -> "남은 시리얼 ${pending}개"
+                pending == 0 && filled == 0 -> getString(R.string.all_done)
+                filled > 0 -> getString(R.string.please_register, filled)
+                else -> getString(R.string.remaining, pending)
             }
             count.text = "$done / $target"
             progress.setProgressCompat(if (target > 0) done * 100 / target else 0, true)
             sub.text = buildString {
-                append("완료 $done · 남음 $pending")
-                if (filled > 0) append(" · 입력중 $filled")
-                if (skipped > 0) append(" · 제외 $skipped")
+                append(getString(R.string.sub_done, done, pending))
+                if (filled > 0) append(getString(R.string.sub_filling, filled))
+                if (skipped > 0) append(getString(R.string.sub_skipped, skipped))
             }
         }
         notice?.let { sub.text = it }
 
         val n = minOf(SerialStore.BATCH, pending)
         nextBtn.text = when {
-            filled > 0 -> if (n > 0) "등록했어요 → 다음 ${n}개 ✨" else "등록했어요 ✔"
-            n > 0 -> "다음 ${n}개 입력하기 ✨"
-            else -> "입력할 시리얼이 없어요"
+            filled > 0 -> if (n > 0) getString(R.string.btn_registered, n) else getString(R.string.btn_registered_last)
+            n > 0 -> getString(R.string.btn_next, n)
+            else -> getString(R.string.btn_none)
         }
         nextBtn.isEnabled = filled > 0 || n > 0
         notice = null
