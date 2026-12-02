@@ -73,7 +73,7 @@ class ListActivity : AppCompatActivity() {
             setOnClickListener { finish() }
         })
         head.addView(TextView(this).apply {
-            text = "📋 시리얼 목록"
+            text = getString(R.string.list_title)
             textSize = 21f
             setTypeface(null, Typeface.BOLD)
             setTextColor(getColor(R.color.ink))
@@ -97,7 +97,7 @@ class ListActivity : AppCompatActivity() {
 
         // 안내 말풍선
         root.addView(TextView(this).apply {
-            text = "👀 사진과 한 줄씩 비교해 주세요\n빨간 칸은 고치거나 [맞음]을 눌러야 입력돼요. 등록에 여러 번 실패하면 계정이 일시 정지될 수 있어요."
+            text = getString(R.string.list_hint)
             textSize = 12.5f
             setLineSpacing(0f, 1.15f)
             setTextColor(attr(M.attr.colorOnPrimaryContainer))
@@ -123,15 +123,15 @@ class ListActivity : AppCompatActivity() {
         val settings = getSharedPreferences("settings", MODE_PRIVATE)
         showAll = settings.getBoolean("showAll", true)
         lateinit var photoBtn: MaterialButton
-        photoBtn = topBtn(if (showAll) "📷 문제만" else "📷 모두") {
+        photoBtn = topBtn(getString(if (showAll) R.string.photos_bad else R.string.photos_all)) {
             showAll = !showAll
             settings.edit().putBoolean("showAll", showAll).apply()
-            photoBtn.text = if (showAll) "📷 문제만" else "📷 모두"
+            photoBtn.text = getString(if (showAll) R.string.photos_bad else R.string.photos_all)
             refreshAll()
         }
-        topBtn("＋ 추가") { addManual() }
-        topBtn("완료 지우기") { confirm("등록 완료된 시리얼을 목록에서 지울까요?") { removeWhere { it.status == SerialStore.DONE } } }
-        topBtn("전체 지우기") { confirm("목록을 전부 지울까요?\n진행 상황도 사라져요.") { removeWhere { true } } }
+        topBtn(getString(R.string.add)) { addManual() }
+        topBtn(getString(R.string.clear_done)) { confirm(getString(R.string.clear_done_q)) { removeWhere { it.status == SerialStore.DONE } } }
+        topBtn(getString(R.string.clear_all)) { confirm(getString(R.string.clear_all_q)) { removeWhere { true } } }
         root.addView(btns, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(10); bottomMargin = dp(4) })
 
         container = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(4), 0, dp(40)) }
@@ -151,7 +151,7 @@ class ListActivity : AppCompatActivity() {
         rows.clear()
         if (store.items.isEmpty()) {
             container.addView(TextView(this).apply {
-                text = "🫙\n\n아직 시리얼이 없어요\n메인 화면에서 사진을 불러와 주세요"
+                text = getString(R.string.list_empty)
                 gravity = Gravity.CENTER
                 textSize = 15f
                 setTextColor(getColor(R.color.ink_soft))
@@ -207,7 +207,7 @@ class ListActivity : AppCompatActivity() {
             setPadding(dp(10), dp(6), dp(4), dp(6))
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             filters = arrayOf(InputFilter.AllCaps(), InputFilter.LengthFilter(SerialParser.MAX))
-            hint = "사진 보고 입력 ✏️"
+            hint = getString(R.string.code_hint)
             setHintTextColor(getColor(R.color.st_bad_fg))
             isSingleLine = true
             isEnabled = item.status != SerialStore.DONE
@@ -229,7 +229,7 @@ class ListActivity : AppCompatActivity() {
         }
         infoLine.addView(info, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         val ok = MaterialButton(this).apply {
-            text = "맞음"
+            text = getString(R.string.ok_btn)
             textSize = 12f
             minWidth = 0
             minimumWidth = 0
@@ -318,24 +318,24 @@ class ListActivity : AppCompatActivity() {
                 if (it.thumb != null && (bad || (showAll && it.status != SerialStore.DONE))) View.VISIBLE else View.GONE
 
             val (label, bg, fg) = when {
-                it.status == SerialStore.DONE -> Triple("완료 ✓", R.color.st_done_bg, R.color.st_done_fg)
-                it.status == SerialStore.SKIPPED -> Triple("제외", R.color.st_wait_bg, R.color.st_wait_fg)
-                bad -> Triple(if (it.code.isEmpty()) "못 읽음" else "확인 필요", R.color.st_bad_bg, R.color.st_bad_fg)
-                it.status == SerialStore.FILLED -> Triple("입력함", R.color.st_fill_bg, R.color.st_fill_fg)
-                else -> Triple("대기", R.color.st_wait_bg, R.color.st_wait_fg)
+                it.status == SerialStore.DONE -> Triple(getString(R.string.st_done), R.color.st_done_bg, R.color.st_done_fg)
+                it.status == SerialStore.SKIPPED -> Triple(getString(R.string.st_skipped), R.color.st_wait_bg, R.color.st_wait_fg)
+                bad -> Triple(getString(if (it.code.isEmpty()) R.string.st_missing else R.string.st_check), R.color.st_bad_bg, R.color.st_bad_fg)
+                it.status == SerialStore.FILLED -> Triple(getString(R.string.st_filled), R.color.st_fill_bg, R.color.st_fill_fg)
+                else -> Triple(getString(R.string.st_wait), R.color.st_wait_bg, R.color.st_wait_fg)
             }
             r.state.text = label
             Ui.pill(r.state, getColor(bg), getColor(fg))
 
             r.info.visibility = if (problem) View.VISIBLE else View.GONE
-            r.info.text = if (it.verified) "확인함 · ${issues.joinToString(", ")}" else "⚠️ ${issues.joinToString(", ")}"
+            r.info.text = if (it.verified) getString(R.string.verified, Ui.issuesText(this, issues)) else "⚠️ ${Ui.issuesText(this, issues)}"
             r.info.setTextColor(getColor(if (bad) R.color.st_bad_fg else R.color.ink_soft))
             r.ok.visibility = if (bad && it.code.isNotEmpty()) View.VISIBLE else View.GONE
             val s = if (bad) SerialParser.suggest(it.code, common, ending) else null
             r.sug.tag = s
             r.sug.text = if (s != null) "💡 → $s" else ""
             r.sug.visibility = if (s != null) View.VISIBLE else View.GONE
-            r.skip.text = if (it.status == SerialStore.SKIPPED) "복구" else "제외"
+            r.skip.text = getString(if (it.status == SerialStore.SKIPPED) R.string.restore else R.string.skip)
 
             val faded = it.status == SerialStore.DONE || it.status == SerialStore.SKIPPED
             r.card.alpha = if (faded) 0.55f else 1f
@@ -354,13 +354,13 @@ class ListActivity : AppCompatActivity() {
             textSize = 18f
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
             filters = arrayOf(InputFilter.AllCaps(), InputFilter.LengthFilter(SerialParser.MAX))
-            hint = "시리얼"
+            hint = getString(R.string.add_hint)
         }
         val box = LinearLayout(this).apply { setPadding(dp(22), dp(8), dp(22), 0); addView(input, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
         MaterialAlertDialogBuilder(this)
-            .setTitle("✏️ 시리얼 직접 추가")
+            .setTitle(R.string.add_title)
             .setView(box)
-            .setPositiveButton("추가") { _, _ ->
+            .setPositiveButton(R.string.add_btn) { _, _ ->
                 val v = SerialParser.normalize(input.text.toString())
                 if (v.isNotEmpty()) {
                     store.items += SerialStore.Item(v, SerialStore.PENDING)
@@ -368,7 +368,7 @@ class ListActivity : AppCompatActivity() {
                     rebuild()
                 }
             }
-            .setNegativeButton("취소", null)
+            .setNegativeButton(R.string.cancel, null)
             .show()
     }
 
@@ -380,8 +380,8 @@ class ListActivity : AppCompatActivity() {
     private fun confirm(msg: String, action: () -> Unit) {
         MaterialAlertDialogBuilder(this)
             .setMessage(msg)
-            .setPositiveButton("확인") { _, _ -> action() }
-            .setNegativeButton("취소", null)
+            .setPositiveButton(R.string.ok) { _, _ -> action() }
+            .setNegativeButton(R.string.cancel, null)
             .show()
     }
 }
