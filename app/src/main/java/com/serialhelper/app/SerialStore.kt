@@ -86,11 +86,11 @@ class SerialStore(private val ctx: Context) {
     fun commonLength() = SerialParser.commonLength(items.map { it.code })
     fun commonEnding() = SerialParser.commonEnding(items.map { it.code })
 
-    fun issuesOf(item: Item, common: Int? = commonLength()): List<String> {
-        if (item.code.isEmpty()) return listOf("못 읽은 칸 — 위 사진을 보고 직접 입력해 주세요")
+    fun issuesOf(item: Item, common: Int? = commonLength()): List<SerialParser.Issue> {
+        if (item.code.isEmpty()) return listOf(SerialParser.Issue(SerialParser.Issue.MISSING))
         val dup = items.count { it.code == item.code } > 1
         val out = SerialParser.issues(item.code, common, dup, commonEnding()).toMutableList()
-        if (item.recheck) out += "읽을 때마다 조금 달랐어요 — 사진과 비교해 주세요"
+        if (item.recheck) out += SerialParser.Issue(SerialParser.Issue.RECHECK)
         return out
     }
 
