@@ -4,17 +4,30 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- 배경: 연보라 → 핑크 → 하늘 느낌의 둥근 사각 -->
     <path
-        android:fillColor="#2E7D6B"
-        android:pathData="M24,4h60a20,20 0,0 1,20 20v60a20,20 0,0 1,-20 20h-60a20,20 0,0 1,-20 -20v-60a20,20 0,0 1,20 -20z" />
-    <!-- 응모권 -->
+        android:fillColor="#F4A6C6"
+        android:pathData="M28,4h52a24,24 0,0 1,24 24v52a24,24 0,0 1,-24 24h-52a24,24 0,0 1,-24 -24v-52a24,24 0,0 1,24 -24z" />
+    <path
+        android:fillColor="#C9A7EB"
+        android:pathData="M4,28a24,24 0,0 1,24 -24h30l-54,54z" />
+    <path
+        android:fillColor="#9ED8F5"
+        android:pathData="M104,80a24,24 0,0 1,-24 24h-30l54,-54z" />
+    <!-- 응모권 (양옆 홈) -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M22,34h64v40h-64z" />
+        android:pathData="M24,36h60v12a6,6 0,0 0,0 12v12h-60v-12a6,6 0,0 0,0 -12z" />
+    <!-- 점선 -->
     <path
-        android:fillColor="#2E7D6B"
-        android:pathData="M28,48h40v4h-40z M28,56h32v4h-32z" />
+        android:fillColor="#F4A6C6"
+        android:pathData="M66,39h2v5h-2z M66,48h2v5h-2z M66,57h2v5h-2z M66,66h2v4h-2z" />
+    <!-- 시리얼 줄 -->
     <path
-        android:fillColor="#F4B400"
-        android:pathData="M72,44h10v20h-10z" />
+        android:fillColor="#8E7AA8"
+        android:pathData="M31,47h28v4h-28z M31,56h20v4h-20z" />
+    <!-- 하트 -->
+    <path
+        android:fillColor="#F06292"
+        android:pathData="M76,50c-1.6,-2.2 -5,-1.6 -5,1.2c0,2.4 3,4.4 5,6.3c2,-1.9 5,-3.9 5,-6.3c0,-2.8 -3.4,-3.4 -5,-1.2z" />
 </vector>
