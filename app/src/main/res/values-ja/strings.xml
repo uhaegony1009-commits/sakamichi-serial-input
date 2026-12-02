@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 日本語 -->
+<resources>
+    <string name="app_name">シリアル入力ツール</string>
+    <string name="list_label">シリアルリスト</string>
+    <string name="title">🎫 シリアル入力ツール</string>
+    <string name="lang_btn">🌐 한국어</string>
+    <string name="lang_switch_to">ko</string>
+    <string name="refresh">↻ 更新</string>
+    <string name="btn_photo">🖼️ 写真</string>
+    <string name="btn_camera">📷 撮影</string>
+    <string name="btn_list">📋 リスト</string>
+    <string-array name="groups">
+        <item>乃木坂</item>
+        <item>櫻坂</item>
+        <item>日向坂</item>
+    </string-array>
+
+    <string name="finding">最新シングルを検索中…</string>
+    <string name="not_found">最新シングルが見つかりません</string>
+    <string name="not_found_toast">最新シングルのページが見つかりません。一覧から直接選んでください。</string>
+    <string name="event_page">✨ %1$s 応募ページ</string>
+
+    <string name="opening">🔍 写真を開いています…</string>
+    <string name="reading_n">🔍 写真をじっくり読み取り中…（%1$d / %2$d）</string>
+    <string name="cannot_open">写真を開けません</string>
+    <string name="photo_fail">写真を読み取れませんでした：%1$s</string>
+    <string name="none_title">🥲 シリアルが見つかりません</string>
+    <string name="none_body">シリアル欄がはっきり写るように、ブレないように撮り直してください。\n圧縮された写真より元の写真のほうがよく読み取れます。</string>
+    <string name="found_title">🎉 応募券%1$d枚を見つけました</string>
+    <string name="found_sure">✅ 確定 %1$d件</string>
+    <string name="found_check">\n👀 要確認 %1$d件 — 写真と見比べて［OK］</string>
+    <string name="found_miss">\n✏️ 読み取れなかった行 %1$d件 — 切り抜きを見て直接入力</string>
+    <string name="found_dup">\n（すでにリストにあった%1$d件はスキップ）</string>
+    <string name="found_tail">\n\n写真の応募券の枚数（%1$d枚）と合っているか必ず確認してください。\n10件ずつ、%2$d回に分けて入力します。</string>
+    <string name="open_list">リストを確認</string>
+    <string name="close">閉じる</string>
+    <string name="ok">OK</string>
+    <string name="cancel">キャンセル</string>
+
+    <string name="ask_done_title">直前の%1$d件、登録しましたか？</string>
+    <string name="ask_done_body">「シリアルナンバー登録」で登録が終わったら［完了］を押してください。\n\n• 完了 → 次の10件を入力します\n• もう一度入力 → 同じシリアルをもう一度入れます（エラーが出た・まだ押していないとき）</string>
+    <string name="done_next">完了、次の10件</string>
+    <string name="again">もう一度入力</string>
+    <string name="load_photo_first">先に写真を読み込んでください</string>
+    <string name="all_entered">🎉 すべてのシリアルを入力しました</string>
+    <string name="block_title">⚠️ 確認が必要なシリアル</string>
+    <string name="block_body">\n\n登録に何度も失敗するとアカウントが一時停止されることがあります。リストで修正するか［OK］を押してください。</string>
+    <string name="blank">（空欄）</string>
+    <string name="open_list_btn">リストを開く</string>
+    <string name="no_form_title">登録画面が見つかりません</string>
+    <string name="no_form_body">ログインが切れたか、ページが変わった可能性があります。\nログインしてからもう一度押してください。</string>
+    <string name="filled_ok">✅ %1$d件の入力が完了！確認して「シリアルナンバー登録」を押してください</string>
+    <string name="filled_partial">⚠️ %1$d件中%2$d件しか入力されませんでした — 画面を確認してください</string>
+
+    <string name="start">はじめましょう 🙌</string>
+    <string name="start_sub">① 上の画面でログイン　② シリアルの写真を読み込む　③ 10件ずつ入力</string>
+    <string name="all_done">🎉 すべて完了！</string>
+    <string name="please_register">入力した%1$d件を登録してください</string>
+    <string name="remaining">残りのシリアル %1$d件</string>
+    <string name="sub_done">完了 %1$d・残り %2$d</string>
+    <string name="sub_filling">・入力中 %1$d</string>
+    <string name="sub_skipped">・除外 %1$d</string>
+    <string name="btn_registered">登録しました → 次の%1$d件 ✨</string>
+    <string name="btn_registered_last">登録しました ✔</string>
+    <string name="btn_next">次の%1$d件を入力 ✨</string>
+    <string name="btn_none">入力するシリアルがありません</string>
+
+    <string name="list_title">📋 シリアルリスト</string>
+    <string name="list_hint">👀 写真と1行ずつ見比べてください\n赤い行は修正するか［OK］を押すと入力対象になります。登録に何度も失敗するとアカウントが一時停止されることがあります。</string>
+    <string name="photos_all">📷 すべて</string>
+    <string name="photos_bad">📷 要確認のみ</string>
+    <string name="add">＋ 追加</string>
+    <string name="clear_done">完了を削除</string>
+    <string name="clear_all">すべて削除</string>
+    <string name="clear_done_q">登録完了したシリアルをリストから削除しますか？</string>
+    <string name="clear_all_q">リストをすべて削除しますか？\n進行状況も消えます。</string>
+    <string name="list_empty">🫙\n\nまだシリアルがありません\nメイン画面で写真を読み込んでください</string>
+    <string name="code_hint">写真を見て入力 ✏️</string>
+    <string name="ok_btn">OK</string>
+    <string name="st_done">完了 ✓</string>
+    <string name="st_skipped">除外</string>
+    <string name="st_missing">読取不可</string>
+    <string name="st_check">要確認</string>
+    <string name="st_filled">入力済</string>
+    <string name="st_wait">待機</string>
+    <string name="verified">確認済 · %1$s</string>
+    <string name="skip">除外</string>
+    <string name="restore">戻す</string>
+    <string name="add_title">✏️ シリアルを直接追加</string>
+    <string name="add_hint">シリアル</string>
+    <string name="add_btn">追加</string>
+
+    <string name="is_missing">読み取れなかった行 — 上の写真を見て直接入力してください</string>
+    <string name="is_recheck">読み取るたびに少し違いました — 写真と見比べてください</string>
+    <string name="is_len">%1$d桁 — ほかの行は%2$d桁です</string>
+    <string name="is_ending">末尾の文字がほかの行（…%1$s）と違います</string>
+    <string name="is_confusing">紛らわしい文字 %1$s — 写真と見比べてください</string>
+    <string name="is_dup">重複</string>
+</resources>
