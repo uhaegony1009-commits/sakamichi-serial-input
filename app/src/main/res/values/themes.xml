@@ -1,9 +1,70 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="AppTheme" parent="Theme.AppCompat.Light.NoActionBar">
-        <item name="colorPrimary">#2E7D6B</item>
-        <item name="colorPrimaryDark">#1F5A4C</item>
-        <item name="colorAccent">#2E7D6B</item>
-        <item name="android:statusBarColor">#1F5A4C</item>
+    <!-- 그룹마다 색이 바뀐다: 노기 보라 / 사쿠라 핑크 / 히나타 하늘 -->
+    <style name="AppTheme" parent="Theme.Material3.Light.NoActionBar">
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorSurface">#FFFFFF</item>
+        <item name="colorOnSurface">#2B2730</item>
+        <item name="colorOnSurfaceVariant">#6E6875</item>
+        <item name="colorError">#E0475B</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="materialButtonStyle">@style/Btn</item>
+        <item name="shapeAppearanceCornerMedium">@style/Corner16</item>
+    </style>
+
+    <style name="AppTheme.Nogi">
+        <item name="colorPrimary">#9B59B6</item>
+        <item name="colorPrimaryContainer">#EFDDF7</item>
+        <item name="colorOnPrimaryContainer">#47135F</item>
+        <item name="colorSecondaryContainer">#F3E6F9</item>
+        <item name="colorOnSecondaryContainer">#47135F</item>
+        <item name="colorOutline">#E3D2EC</item>
+        <item name="android:windowBackground">@color/bg_nogi</item>
+        <item name="android:statusBarColor">@color/bg_nogi</item>
+        <item name="android:navigationBarColor">#FFFFFF</item>
+    </style>
+
+    <style name="AppTheme.Sakura">
+        <item name="colorPrimary">#E06A93</item>
+        <item name="colorPrimaryContainer">#FBD8E5</item>
+        <item name="colorOnPrimaryContainer">#5E1733</item>
+        <item name="colorSecondaryContainer">#FDE7EF</item>
+        <item name="colorOnSecondaryContainer">#5E1733</item>
+        <item name="colorOutline">#F5D3DF</item>
+        <item name="android:windowBackground">@color/bg_sakura</item>
+        <item name="android:statusBarColor">@color/bg_sakura</item>
+        <item name="android:navigationBarColor">#FFFFFF</item>
+    </style>
+
+    <style name="AppTheme.Hinata">
+        <item name="colorPrimary">#3AA6DD</item>
+        <item name="colorPrimaryContainer">#D3EEFB</item>
+        <item name="colorOnPrimaryContainer">#0D3B56</item>
+        <item name="colorSecondaryContainer">#E3F4FC</item>
+        <item name="colorOnSecondaryContainer">#0D3B56</item>
+        <item name="colorOutline">#CFE8F5</item>
+        <item name="android:windowBackground">@color/bg_hinata</item>
+        <item name="android:statusBarColor">@color/bg_hinata</item>
+        <item name="android:navigationBarColor">#FFFFFF</item>
+    </style>
+
+    <style name="Btn" parent="Widget.Material3.Button">
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">0.02</item>
+    </style>
+
+    <style name="TonalBtn" parent="Widget.Material3.Button.TonalButton">
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:minHeight">52dp</item>
+        <item name="cornerRadius">18dp</item>
+    </style>
+
+    <style name="Corner16">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">16dp</item>
     </style>
 </resources>

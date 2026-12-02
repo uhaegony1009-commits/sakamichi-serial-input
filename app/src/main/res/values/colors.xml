@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg_nogi">#F8F1FC</color>
+    <color name="bg_sakura">#FFF3F7</color>
+    <color name="bg_hinata">#F0F8FD</color>
+
+    <color name="ink">#2B2730</color>
+    <color name="ink_soft">#7A7381</color>
+    <color name="line">#EEE8F0</color>
+
+    <color name="st_wait_bg">#F1EFF3</color>
+    <color name="st_wait_fg">#6E6875</color>
+    <color name="st_fill_bg">#FFF1CC</color>
+    <color name="st_fill_fg">#8A5A00</color>
+    <color name="st_done_bg">#DDF5E6</color>
+    <color name="st_done_fg">#1E7A45</color>
+    <color name="st_bad_bg">#FDE3E6</color>
+    <color name="st_bad_fg">#C2283D</color>
+</resources>
