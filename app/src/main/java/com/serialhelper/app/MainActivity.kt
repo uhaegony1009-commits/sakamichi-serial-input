@@ -2,7 +2,11 @@ package com.serialhelper.app
 
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
@@ -24,8 +28,12 @@ import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.google.android.gms.tasks.Tasks
 import org.json.JSONArray
 import java.io.File
+import java.util.UUID
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 class MainActivity : AppCompatActivity() {
 
@@ -199,41 +207,105 @@ class MainActivity : AppCompatActivity() {
         takePicture.launch(uri)
     }
 
-    private fun recognize(uri: Uri) {
-        notice = "🔍 글자를 읽는 중이에요…"
-        updateStatus()
-        val image = try {
-            InputImage.fromFilePath(this, uri)
-        } catch (e: Exception) {
-            notice = null
-            toast("사진을 열 수 없어요: ${e.message}")
-            updateStatus()
-            return
-        }
-        TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS).process(image)
-            .addOnSuccessListener { result ->
-                val lines = result.textBlocks.flatMap { it.lines }.map { l ->
-                    val r = l.boundingBox
-                    SerialParser.Line(
-                        l.text,
-                        r?.exactCenterX() ?: 0f,
-                        r?.exactCenterY() ?: 0f,
-                        r?.width()?.toFloat() ?: 0f,
-                    )
+    /** 사진 열기 (회전 정보 반영, 긴 변 최대 4000px) */
+    private fun decodeBitmap(uri: Uri): Bitmap {
+        val maxLong = 4000
+        return if (Build.VERSION.SDK_INT >= 28) {
+            ImageDecoder.decodeBitmap(ImageDecoder.createSource(contentResolver, uri)) { d, info, _ ->
+                d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                val long = maxOf(info.size.width, info.size.height)
+                if (long > maxLong) {
+                    val s = maxLong.toFloat() / long
+                    d.setTargetSize((info.size.width * s).roundToInt(), (info.size.height * s).roundToInt())
                 }
-                notice = null
-                onRecognized(SerialParser.extract(lines))
             }
-            .addOnFailureListener { e ->
-                notice = null
-                toast("인식 실패: ${e.message}")
-                updateStatus()
-            }
+        } else {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            contentResolver.openInputStream(uri).use { BitmapFactory.decodeStream(it, null, bounds) }
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / sample > maxLong) sample *= 2
+            contentResolver.openInputStream(uri).use {
+                BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+            } ?: throw IllegalStateException("사진을 열 수 없어요")
+        }
     }
 
-    private fun onRecognized(found: List<String>) {
+    /** 사진에서 그 칸만 잘라 작은 그림 파일로 (목록에서 대조용) */
+    private fun saveThumb(src: Bitmap, s: SerialParser.Slot): String? = try {
+        val bw = s.w * 1.15f
+        val bh = s.h * 2.6f
+        val x = (s.cx - bw / 2).coerceAtLeast(0f)
+        val y = (s.cy - bh / 2).coerceAtLeast(0f)
+        val w = minOf(src.width - x, bw)
+        val h = minOf(src.height - y, bh)
+        if (w < 4f || h < 4f) null else {
+            val crop = Bitmap.createBitmap(src, x.toInt(), y.toInt(), w.toInt(), h.toInt())
+            val outW = 480
+            val outH = (h / w * outW).roundToInt().coerceAtLeast(20)
+            val small = Bitmap.createScaledBitmap(crop, outW, outH, true)
+            val dir = File(filesDir, "thumbs").apply { mkdirs() }
+            val f = File(dir, UUID.randomUUID().toString() + ".jpg")
+            f.outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 80, it) }
+            if (small !== crop) small.recycle()
+            if (crop !== src) crop.recycle()
+            f.absolutePath
+        }
+    } catch (e: Exception) {
+        null
+    }
+
+    private fun recognize(uri: Uri) {
+        notice = "🔍 사진을 여는 중…"
         updateStatus()
-        if (found.isEmpty()) {
+        Thread {
+            try {
+                val src = decodeBitmap(uri)
+                val long = maxOf(src.width, src.height).toFloat()
+                val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+                // 크기를 바꿔 세 번 읽고 칸마다 비교 (모두 같으면 확정, 아니면 "확인 필요")
+                val targets = listOf(2400f, 3200f, 4000f)
+                val passes = mutableListOf<List<SerialParser.Line>>()
+                targets.forEachIndexed { i, target ->
+                    runOnUiThread {
+                        notice = "🔍 사진을 꼼꼼히 읽는 중… (${i + 1} / ${targets.size})"
+                        updateStatus()
+                    }
+                    val s = minOf(2.5f, target / long)
+                    val bm = if (abs(s - 1f) < 0.01f) src
+                    else Bitmap.createScaledBitmap(src, (src.width * s).roundToInt(), (src.height * s).roundToInt(), true)
+                    val result = Tasks.await(recognizer.process(InputImage.fromBitmap(bm, 0)))
+                    if (bm !== src) bm.recycle()
+                    passes += result.textBlocks.flatMap { it.lines }.map { l ->
+                        val r = l.boundingBox
+                        SerialParser.Line(
+                            l.text,
+                            (r?.exactCenterX() ?: 0f) / s,
+                            (r?.exactCenterY() ?: 0f) / s,
+                            (r?.width() ?: 0) / s,
+                            (r?.height() ?: 0) / s,
+                        )
+                    }
+                }
+                recognizer.close()
+                val slots = SerialParser.analyze(passes).map { it to (if (it.w > 0f) saveThumb(src, it) else null) }
+                src.recycle()
+                runOnUiThread {
+                    notice = null
+                    onRecognized(slots)
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    notice = null
+                    toast("사진을 읽지 못했어요: ${e.message}")
+                    updateStatus()
+                }
+            }
+        }.start()
+    }
+
+    private fun onRecognized(slots: List<Pair<SerialParser.Slot, String?>>) {
+        updateStatus()
+        if (slots.isEmpty()) {
             dialog()
                 .setTitle("🥲 시리얼을 못 찾았어요")
                 .setMessage("시리얼 칸이 잘 보이게, 흔들리지 않게 다시 찍어 주세요.\n카톡 등으로 압축된 사진보다 원본 사진이 잘 읽혀요.")
@@ -241,18 +313,20 @@ class MainActivity : AppCompatActivity() {
                 .show()
             return
         }
-        val (added, dup) = store.addAll(found)
-        val suspicious = store.items.count { it.status == SerialStore.PENDING && !it.verified && store.issuesOf(it).isNotEmpty() }
+        val (_, dup) = store.addSlots(slots)
+        val n = { st: String -> slots.count { it.first.status == st } }
+        val miss = n("bad") + n("gap")
         val rounds = (store.count(SerialStore.PENDING) + SerialStore.BATCH - 1) / SerialStore.BATCH
         val msg = buildString {
-            append("새로 추가 ${added}개")
-            if (dup > 0) append(" · 이미 있던 ${dup}개")
-            append("\n\n사진 속 응모권 수와 맞는지 꼭 확인해 주세요.\n")
-            append("한 번에 10개씩, ${rounds}번에 나눠 입력할게요.")
-            if (suspicious > 0) append("\n\n⚠️ 확인이 필요한 시리얼 ${suspicious}개 — 목록에서 빨간 칸을 봐 주세요.")
+            append("✅ 확정 ${n("ok")}개")
+            if (n("check") > 0) append("\n👀 확인 필요 ${n("check")}개 — 사진과 비교 후 [맞음]")
+            if (miss > 0) append("\n✏️ 못 읽은 칸 ${miss}개 — 사진 조각을 보고 직접 입력")
+            if (dup > 0) append("\n(이미 목록에 있던 ${dup}개는 건너뜀)")
+            append("\n\n사진 속 응모권 수(${slots.size}장)와 맞는지 꼭 확인해 주세요.")
+            append("\n한 번에 10개씩, ${rounds}번에 나눠 입력할게요.")
         }
         dialog()
-            .setTitle("🎉 시리얼 ${found.size}개를 찾았어요")
+            .setTitle("🎉 응모권 ${slots.size}장을 찾았어요")
             .setMessage(msg)
             .setPositiveButton("목록 확인") { _, _ -> openList() }
             .setNegativeButton("닫기", null)

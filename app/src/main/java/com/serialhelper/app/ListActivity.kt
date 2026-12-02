@@ -11,7 +11,9 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.graphics.BitmapFactory
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -32,10 +34,14 @@ class ListActivity : AppCompatActivity() {
     private lateinit var progress: LinearProgressIndicator
     private val rows = mutableListOf<Row>()
 
+    /** 모든 칸에 사진 조각 보이기 (끄면 문제 있는 칸만) */
+    private var showAll = true
+
     private class Row(
         val item: SerialStore.Item,
         val card: MaterialCardView,
         val edit: EditText,
+        val thumb: ImageView,
         val state: TextView,
         val info: TextView,
         val ok: MaterialButton,
@@ -113,7 +119,16 @@ class ListActivity : AppCompatActivity() {
             setOnClickListener { onClick() }
             btns.addView(this, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(6) })
         }
-        topBtn("＋ 직접 추가") { addManual() }
+        val settings = getSharedPreferences("settings", MODE_PRIVATE)
+        showAll = settings.getBoolean("showAll", true)
+        lateinit var photoBtn: MaterialButton
+        photoBtn = topBtn(if (showAll) "📷 문제만" else "📷 모두") {
+            showAll = !showAll
+            settings.edit().putBoolean("showAll", showAll).apply()
+            photoBtn.text = if (showAll) "📷 문제만" else "📷 모두"
+            refreshAll()
+        }
+        topBtn("＋ 추가") { addManual() }
         topBtn("완료 지우기") { confirm("등록 완료된 시리얼을 목록에서 지울까요?") { removeWhere { it.status == SerialStore.DONE } } }
         topBtn("전체 지우기") { confirm("목록을 전부 지울까요?\n진행 상황도 사라져요.") { removeWhere { true } } }
         root.addView(btns, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(10); bottomMargin = dp(4) })
@@ -156,6 +171,20 @@ class ListActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(8), dp(8), dp(8))
         }
+        // 사진 속 이 칸 (대조용)
+        val thumb = ImageView(this).apply {
+            adjustViewBounds = true
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            visibility = View.GONE
+            item.thumb?.let { p -> BitmapFactory.decodeFile(p)?.let { setImageBitmap(it) } }
+            clipToOutline = true
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(10).toFloat()
+                setColor(android.graphics.Color.WHITE)
+            }
+        }
+        inner.addView(thumb, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(6) })
+
         val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
 
         // 번호 동그라미
@@ -176,7 +205,9 @@ class ListActivity : AppCompatActivity() {
             setTextColor(getColor(R.color.ink))
             setPadding(dp(10), dp(6), dp(4), dp(6))
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            filters = arrayOf(InputFilter.AllCaps(), InputFilter.LengthFilter(SerialParser.LEN))
+            filters = arrayOf(InputFilter.AllCaps(), InputFilter.LengthFilter(SerialParser.MAX))
+            hint = "사진 보고 입력 ✏️"
+            setHintTextColor(getColor(R.color.st_bad_fg))
             isSingleLine = true
             isEnabled = item.status != SerialStore.DONE
         }
@@ -226,7 +257,7 @@ class ListActivity : AppCompatActivity() {
         card.addView(inner)
         container.addView(card, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
 
-        val row = Row(item, card, edit, state, info, ok, skip)
+        val row = Row(item, card, edit, thumb, state, info, ok, skip)
 
         edit.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -236,6 +267,7 @@ class ListActivity : AppCompatActivity() {
                 if (v == item.code) return
                 item.code = v
                 item.verified = false
+                item.recheck = false // 직접 고친 칸
                 refreshAll()
             }
         })
@@ -250,18 +282,22 @@ class ListActivity : AppCompatActivity() {
         return row
     }
 
-    /** 중복·끝자리 판정이 다른 줄에 영향을 주므로 전체를 다시 칠한다. */
+    /** 중복·자릿수 비교가 다른 줄에 영향을 주므로 전체를 다시 칠한다. */
     private fun refreshAll() {
+        val common = store.commonLength()
         for (r in rows) {
             val it = r.item
-            val issues = store.issuesOf(it)
+            val issues = store.issuesOf(it, common)
             val problem = issues.isNotEmpty() && it.status != SerialStore.DONE && it.status != SerialStore.SKIPPED
-            val bad = problem && !it.verified
+            val bad = problem && (!it.verified || it.code.isEmpty())
+
+            r.thumb.visibility =
+                if (it.thumb != null && (bad || (showAll && it.status != SerialStore.DONE))) View.VISIBLE else View.GONE
 
             val (label, bg, fg) = when {
                 it.status == SerialStore.DONE -> Triple("완료 ✓", R.color.st_done_bg, R.color.st_done_fg)
                 it.status == SerialStore.SKIPPED -> Triple("제외", R.color.st_wait_bg, R.color.st_wait_fg)
-                bad -> Triple("확인 필요", R.color.st_bad_bg, R.color.st_bad_fg)
+                bad -> Triple(if (it.code.isEmpty()) "못 읽음" else "확인 필요", R.color.st_bad_bg, R.color.st_bad_fg)
                 it.status == SerialStore.FILLED -> Triple("입력함", R.color.st_fill_bg, R.color.st_fill_fg)
                 else -> Triple("대기", R.color.st_wait_bg, R.color.st_wait_fg)
             }
@@ -271,7 +307,7 @@ class ListActivity : AppCompatActivity() {
             r.info.visibility = if (problem) View.VISIBLE else View.GONE
             r.info.text = if (it.verified) "확인함 · ${issues.joinToString(", ")}" else "⚠️ ${issues.joinToString(", ")}"
             r.info.setTextColor(getColor(if (bad) R.color.st_bad_fg else R.color.ink_soft))
-            r.ok.visibility = if (bad) View.VISIBLE else View.GONE
+            r.ok.visibility = if (bad && it.code.isNotEmpty()) View.VISIBLE else View.GONE
             r.skip.text = if (it.status == SerialStore.SKIPPED) "복구" else "제외"
 
             val faded = it.status == SerialStore.DONE || it.status == SerialStore.SKIPPED
@@ -290,8 +326,8 @@ class ListActivity : AppCompatActivity() {
             typeface = Typeface.MONOSPACE
             textSize = 18f
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
-            filters = arrayOf(InputFilter.AllCaps(), InputFilter.LengthFilter(SerialParser.LEN))
-            hint = "시리얼 15자리"
+            filters = arrayOf(InputFilter.AllCaps(), InputFilter.LengthFilter(SerialParser.MAX))
+            hint = "시리얼"
         }
         val box = LinearLayout(this).apply { setPadding(dp(22), dp(8), dp(22), 0); addView(input, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
         MaterialAlertDialogBuilder(this)
@@ -310,8 +346,7 @@ class ListActivity : AppCompatActivity() {
     }
 
     private fun removeWhere(pred: (SerialStore.Item) -> Boolean) {
-        store.items.removeAll(pred)
-        store.save()
+        store.removeWhere(pred)
         rebuild()
     }
 

@@ -3,10 +3,21 @@ package com.serialhelper.app
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 
 /** 시리얼 목록과 진행 상황 저장 (앱을 껐다 켜도 이어서). */
-class SerialStore(ctx: Context) {
-    data class Item(var code: String, var status: Int, var verified: Boolean = false)
+class SerialStore(private val ctx: Context) {
+    /**
+     * recheck: 여러 번 읽었는데 값이 달랐던 칸 (사진과 비교 필요)
+     * thumb: 사진 속 그 칸만 잘라 둔 그림 파일 경로
+     */
+    data class Item(
+        var code: String,
+        var status: Int,
+        var verified: Boolean = false,
+        var recheck: Boolean = false,
+        var thumb: String? = null,
+    )
 
     companion object {
         const val PENDING = 0   // 아직
@@ -28,42 +39,60 @@ class SerialStore(ctx: Context) {
         val arr = JSONArray(prefs.getString("items", "[]"))
         for (i in 0 until arr.length()) {
             val o = arr.getJSONObject(i)
-            items += Item(o.getString("c"), o.getInt("s"), o.optBoolean("v"))
+            items += Item(
+                o.getString("c"), o.getInt("s"), o.optBoolean("v"), o.optBoolean("r"),
+                o.optString("t").ifEmpty { null },
+            )
         }
     }
 
     fun save() {
         val arr = JSONArray()
-        items.forEach { arr.put(JSONObject().put("c", it.code).put("s", it.status).put("v", it.verified)) }
+        items.forEach {
+            arr.put(JSONObject().put("c", it.code).put("s", it.status).put("v", it.verified).put("r", it.recheck).put("t", it.thumb ?: ""))
+        }
         prefs.edit().putString("items", arr.toString()).apply()
     }
 
-    /** 새 시리얼 추가. (추가된 수, 이미 있던 수) */
-    fun addAll(codes: List<String>): Pair<Int, Int> {
-        val existing = items.map { it.code }.toMutableSet()
+    /** 사진에서 찾은 칸들 추가. (추가된 수, 이미 있던 수) */
+    fun addSlots(slots: List<Pair<SerialParser.Slot, String?>>): Pair<Int, Int> {
+        val existing = items.map { it.code }.filter { it.isNotEmpty() }.toMutableSet()
         var added = 0
         var dup = 0
-        for (c in codes) {
-            if (c in existing) dup++ else {
-                items += Item(c, PENDING)
-                existing += c
-                added++
+        for ((s, thumb) in slots) {
+            if (s.code.isNotEmpty() && s.code in existing) {
+                dup++
+                thumb?.let { File(it).delete() }
+                continue
             }
+            items += Item(s.code, PENDING, recheck = s.status == "check", thumb = thumb)
+            if (s.code.isNotEmpty()) existing += s.code
+            added++
         }
         save()
         return added to dup
     }
 
+    fun removeWhere(pred: (Item) -> Boolean) {
+        val gone = items.filter(pred)
+        gone.forEach { it.thumb?.let { p -> File(p).delete() } }
+        items.removeAll(gone)
+        save()
+    }
+
     fun count(status: Int) = items.count { it.status == status }
     fun filled() = items.filter { it.status == FILLED }
     fun nextBatch() = items.filter { it.status == PENDING }.take(BATCH)
-    fun suffix() = SerialParser.dominantSuffix(items.map { it.code })
+    fun commonLength() = SerialParser.commonLength(items.map { it.code })
 
-    fun issuesOf(item: Item): List<String> {
+    fun issuesOf(item: Item, common: Int? = commonLength()): List<String> {
+        if (item.code.isEmpty()) return listOf("못 읽은 칸 — 위 사진을 보고 직접 입력해 주세요")
         val dup = items.count { it.code == item.code } > 1
-        return SerialParser.issues(item.code, suffix(), dup)
+        val out = SerialParser.issues(item.code, common, dup).toMutableList()
+        if (item.recheck) out += "읽을 때마다 조금 달랐어요 — 사진과 비교해 주세요"
+        return out
     }
 
-    /** 확인 안 된 문제가 있는 항목 */
-    fun blocking(batch: List<Item>) = batch.filter { !it.verified && issuesOf(it).isNotEmpty() }
+    /** 확인 안 된 문제가 있는 항목 (빈 칸은 [맞음]으로도 못 넘김) */
+    fun blocking(batch: List<Item>) = batch.filter { it.code.isEmpty() || (!it.verified && issuesOf(it).isNotEmpty()) }
 }
